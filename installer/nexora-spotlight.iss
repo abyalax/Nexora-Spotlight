@@ -77,7 +77,7 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then
   begin
-    if MsgBox('Also delete your nexora-spotlight settings (%APPDATA%\nexora-spotlight)?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
-      DelTree(ExpandConstant('{userappdata}\nexora-spotlight'), True, True, True);
+    if MsgBox('Also delete your nexora-spotlight settings (%APPDATA%\nexora)?', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+      DelTree(ExpandConstant('{userappdata}\nexora'), True, True, True);
   end;
 end;

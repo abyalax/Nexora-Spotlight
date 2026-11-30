@@ -1,8 +1,7 @@
 # nexora-spotlight
 
-A fast and lightweight launcher for Windows 11, written in Rust. It was split out of
-[Nexora-Desktop](https://github.com/abyalax/Nexora-Desktop) (`nexora-search`) and now lives in its own repository and
-runs as a single standalone executable, `nexora-spotlight.exe`.
+A fast and lightweight launcher for Windows 11, written in Rust. It runs as a single standalone executable,
+`nexora-spotlight.exe`.
 
 > nexora-spotlight is an independent project. It is not affiliated with, endorsed by or sponsored by Apple Inc.
 > "Spotlight" is used here only as a descriptive name for a search launcher.
@@ -39,7 +38,7 @@ nexora-spotlight.exe --parent <pid>  exit when that process ends
 
 ## Settings
 
-Settings live in `%APPDATA%\nexora-spotlight\settings.cfg` (override the folder with `SPOTLIGHT_CONFIG_DIR`). The file is
+Settings live in `C:\Users\abya\AppData\Roaming\nexora\settings.cfg` (override the folder with `SPOTLIGHT_CONFIG_DIR`). The file is
 plain `key=value` lines; unknown keys and bad values are ignored, numbers are clamped. A settings window is not built
 yet, so edit the file and run `nexora-spotlight.exe --reload` (or restart the app).
 
@@ -63,6 +62,48 @@ yet, so edit the file and run `nexora-spotlight.exe --reload` (or restart the ap
 | `search_transparency` | 0-100                                            | 88        |
 | `search_scale`        | 50-200 (percent)                                 | 100       |
 | `search_anim_speed`   | 0 = 0.5x, 1 = 0.75x, 2 = 1x, 3 = 1.25x, 4 = 1.5x | 2         |
+
+### Search Panel Configuration
+
+- **`search_scale`** (50-200): Controls the size of the search panel as a percentage of the default size. Set to `85` for a slightly smaller panel (85% of normal size). Lower values make the panel more compact, higher values make it larger.
+
+- **`search_hotkey_mod`** (0-8): Modifier key for the global hotkey. The value is a bitmask that can be combined:
+  - `0` = no modifier
+  - `1` = Alt
+  - `2` = Ctrl
+  - `4` = Shift
+  - `8` = Win (Windows key)
+  - Combine by adding values (e.g., `3` = Alt+Ctrl, `5` = Alt+Shift)
+  - Default is `1` (Alt)
+
+- **`search_hotkey_vk`** (virtual-key code): The key code for the global hotkey. Common values:
+  - `32` = Space (default)
+  - `112` = F1
+  - `115` = F4
+  - See [Virtual Key Codes](https://learn.microsoft.com/en-us/windows/win32/inputdev/virtual-key-codes) for a complete list
+
+- **`search_transparency`** (0-100): Controls the opacity of the search panel background. Lower values are more transparent, higher values are more opaque. Set to `75` for semi-transparent (75% opacity). Default is `88`.
+
+- **`search_anim_speed`** (0-4): Controls the animation speed of panel open/close transitions:
+  - `0` = 0.5x (slower)
+  - `1` = 0.75x
+  - `2` = 1x (normal speed, default)
+  - `3` = 1.25x (faster)
+  - `4` = 1.5x (fastest)
+
+### Example Configuration
+
+To customize the search panel with a smaller size, custom hotkey, and semi-transparent appearance:
+
+```ini
+search_scale=85
+search_hotkey_mod=1
+search_hotkey_vk=32
+search_transparency=75
+search_anim_speed=2
+```
+
+After editing `settings.cfg`, run `nexora-spotlight.exe --reload` to apply changes without restarting.
 
 Optional files in the same folder: `actions.txt` (quick keys, `id=key` per line), `pins.txt` and `recents.txt` (app paths,
 one per line, used for the suggestions row).

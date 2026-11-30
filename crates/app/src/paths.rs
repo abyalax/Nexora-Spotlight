@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 /// Directory holding `settings.cfg`, `actions.txt` and the log. `SPOTLIGHT_CONFIG_DIR` overrides the default
-/// `%APPDATA%\nexora-spotlight`.
+/// `%APPDATA%\nexora`.
 pub fn config_dir() -> PathBuf {
   if let Some(d) = std::env::var_os("SPOTLIGHT_CONFIG_DIR") {
     return PathBuf::from(d);
@@ -9,7 +9,7 @@ pub fn config_dir() -> PathBuf {
   std::env::var_os("APPDATA")
     .map(PathBuf::from)
     .unwrap_or_else(std::env::temp_dir)
-    .join("nexora-spotlight")
+    .join("nexora")
 }
 
 /// Per-config-dir suffix for process-wide names (mutexes, events), so two copies run with `SPOTLIGHT_CONFIG_DIR` set

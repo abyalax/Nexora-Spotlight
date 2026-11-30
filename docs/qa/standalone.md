@@ -9,7 +9,7 @@ Run on Windows 11 with a release build (`cargo build --release`, plus the `fonts
 5. Edit `settings.cfg` (for example `search_scale=150`), run `nexora-spotlight.exe --reload`, open the panel: applied.
 6. `nexora-spotlight.exe --mode files` opens Files mode; running it again closes it. `--quit` ends the process.
 7. `nexora-spotlight.exe --parent <pid>`: the process ends when that process ends.
-8. Set `SPOTLIGHT_CONFIG_DIR` to an empty folder: settings, `actions.txt` and the log are created there only.
+8. Set `SPOTLIGHT_CONFIG_DIR` to an empty folder: settings, `actions.txt` and the log are created there only. Default is `%APPDATA%\nexora`.
 9. Clipboard history: copy text, open Clipboard mode, the entry is listed; `clipboard_history=false` stops recording.
 10. `nexora-spotlight.log` has no errors.
 

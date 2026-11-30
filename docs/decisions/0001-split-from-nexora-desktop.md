@@ -22,7 +22,7 @@ window message for the actions that needed Mission, Stage or saved settings.
    that replaces "the Settings window told me to reload".
 6. The UI is English only. The Indonesian source strings and the translation table are gone; the strings in the code
    are the English ones.
-7. Config folder is `%APPDATA%\nexora-spotlight` (`SPOTLIGHT_CONFIG_DIR` overrides it); the old `NACRE_*` variables and the
+7. Config folder is `%APPDATA%\nexora` (`SPOTLIGHT_CONFIG_DIR` overrides it); the old `NACRE_*` variables and the
    legacy `Nacre` migration are dropped.
 
 ## Consequences
