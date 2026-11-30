@@ -9,6 +9,7 @@ impl Spot {
       if self.mode != Mode::Search {
         let msg = match self.mode {
           Mode::Clipboard => "Nothing copied in the last 8 hours.",
+          Mode::Actions => "Belum ada aksi. Otomatisasi akan hadir di sini.",
           _ => "No results",
         };
         let hint = if self.mode == Mode::Files && self.query.trim().chars().count() < 2 {

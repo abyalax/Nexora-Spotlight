@@ -2,26 +2,17 @@ use super::*;
 
 impl Spot {
   #[allow(clippy::too_many_arguments)]
-  pub(super) fn draw_sections(&mut self, area: &ContainerVisual, w: f32, top: f32, ph: f32, fg: [u8; 3], thumbs: bool) {
+  pub(super) fn draw_sections(&mut self, area: &ContainerVisual, w: f32, top: f32, ph: f32, fg: [u8; 3]) {
     let d = self.dpi;
     let cw = (w - 32.0 * d) / COLS as f32;
-    let (icon, ch) = if thumbs {
-      (80.0 * d, 124.0 * d)
-    } else {
-      (56.0 * d, 98.0 * d)
-    };
+    let (icon, ch) = (56.0 * d, 98.0 * d);
     let hh = 34.0 * d;
     self.view = (top, ph);
     self.cell_y.clear();
     if self.rows.is_empty() {
-      let msg = if thumbs {
-        "No recent files yet."
-      } else {
-        "No apps found"
-      };
       self.text(
         area,
-        msg,
+        "No apps found",
         24.0 * d,
         top + 40.0 * d,
         (15.0 * d).round() as i32,
@@ -52,7 +43,7 @@ impl Spot {
           0.62,
           w * 0.6,
         );
-        if total > COLS && !thumbs {
+        if total > COLS {
           let label = if expanded { "Show Less" } else { "Show More" };
           let lpx = (12.5 * d).round() as i32;
           let lw = self.text_w(label, lpx, 500);
@@ -113,44 +104,11 @@ impl Spot {
           );
         }
         let iy = y0 + 6.0 * d;
-        if thumbs {
-          match self.thumb_for(&row.path, icon) {
-            Some((s, tw, th)) => {
-              self.sprite(area, &s, cx - tw / 2.0, iy + (icon - th) / 2.0, tw, th, 1.0);
-            }
-            _ => {
-              if let Some(s) = self.icon_surface(&row.path, (icon * 1.2) as i32) {
-                self.sprite(
-                  area,
-                  &s,
-                  cx - icon * 0.35,
-                  iy + icon * 0.15,
-                  icon * 0.7,
-                  icon * 0.7,
-                  1.0,
-                );
-              }
-            }
+        match self.icon_surface(&row.path, (icon * 1.6) as i32) {
+          Some(s) => {
+            self.sprite(area, &s, cx - icon / 2.0, iy, icon, icon, 1.0);
           }
-        } else {
-          match self.icon_surface(&row.path, (icon * 1.6) as i32) {
-            Some(s) => {
-              self.sprite(area, &s, cx - icon / 2.0, iy, icon, icon, 1.0);
-            }
-            _ => {
-              self.rect(
-                area,
-                (cx - icon / 2.0, iy, icon, icon),
-                icon * 0.23,
-                Color {
-                  A: 60,
-                  R: fg[0],
-                  G: fg[1],
-                  B: fg[2],
-                },
-              );
-            }
-          }
+          _ => self.icon_fallback(area, &row.title, cx - icon / 2.0, iy, icon, fg),
         }
         let lpx = (12.0 * d).round() as i32;
         let lw = self.text_w(&row.title, lpx, 400).min(cw - 10.0 * d);
@@ -254,19 +212,7 @@ impl Spot {
         Some(s) => {
           self.sprite(content, &s, cx - icon / 2.0, cy0 + 8.0 * d, icon, icon, 1.0);
         }
-        _ => {
-          self.rect(
-            content,
-            (cx - icon / 2.0, cy0 + 8.0 * d, icon, icon),
-            icon * 0.23,
-            Color {
-              A: 60,
-              R: fg[0],
-              G: fg[1],
-              B: fg[2],
-            },
-          );
-        }
+        _ => self.icon_fallback(content, &row.title, cx - icon / 2.0, cy0 + 8.0 * d, icon, fg),
       }
       let lw = self
         .text_w(&row.title, (13.0 * d).round() as i32, 400)

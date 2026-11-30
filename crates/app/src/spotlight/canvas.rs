@@ -90,9 +90,15 @@ impl Spot {
   }
 
   pub(super) fn icon_surface(&mut self, path: &str, px: i32) -> Option<CompositionDrawingSurface> {
+    const MAX_MISSES: u8 = 3;
     let key = format!("{px}|{path}");
-    if let Some(c) = self.icon_cache.get(&key) {
-      return c.clone();
+    if let Some(Some(s)) = self.icon_cache.get(&key) {
+      return Some(s.clone());
+    }
+    // A failed load is retried a few times (the shell can fail while it is still warming up) before giving up,
+    // instead of being cached as "no icon" forever.
+    if self.icon_misses.get(&key).copied().unwrap_or(0) >= MAX_MISSES {
+      return None;
     }
     let plates = prefs::get().icon_plates;
     let s = icons::load(path, px).and_then(|mut b| {
@@ -107,9 +113,59 @@ impl Spot {
     });
     if self.icon_cache.len() > 200 {
       self.icon_cache.clear();
+      self.icon_misses.clear();
     }
-    self.icon_cache.insert(key, s.clone());
+    match &s {
+      Some(_) => {
+        self.icon_cache.insert(key, s.clone());
+      }
+      None => *self.icon_misses.entry(key).or_insert(0) += 1,
+    }
     s
+  }
+
+  /// Placeholder for an app whose icon could not be loaded: a rounded plate with the first letter of its name.
+  pub(super) fn icon_fallback(
+    &mut self,
+    parent: &ContainerVisual,
+    title: &str,
+    x: f32,
+    y: f32,
+    size: f32,
+    fg: [u8; 3],
+  ) {
+    self.rect(
+      parent,
+      (x, y, size, size),
+      size * 0.23,
+      Color {
+        A: 60,
+        R: fg[0],
+        G: fg[1],
+        B: fg[2],
+      },
+    );
+    let initial: String = title
+      .chars()
+      .find(|c| c.is_alphanumeric())
+      .into_iter()
+      .flat_map(|c| c.to_uppercase())
+      .collect();
+    if !initial.is_empty() {
+      let px = (size * 0.45).round() as i32;
+      let w = self.text_w(&initial, px, 600);
+      self.text(
+        parent,
+        &initial,
+        x + (size - w) / 2.0,
+        y + size / 2.0,
+        px,
+        600,
+        fg,
+        0.85,
+        size,
+      );
+    }
   }
 
   pub(super) fn sym(&mut self, parent: &ContainerVisual, s: Sym, cx: f32, cy: f32, size: f32, rgb: [u8; 3], op: f32) {

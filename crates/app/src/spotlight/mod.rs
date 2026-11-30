@@ -9,7 +9,7 @@ use spotlight_platform::apps::{self, App};
 use spotlight_platform::filesearch::{self, Hit};
 use spotlight_platform::icons::{self, Bitmap};
 use spotlight_platform::text::{ICON_FACE, Style, measure, render, render_face};
-use spotlight_platform::{clipboard, keys, launch, log, sys, time};
+use spotlight_platform::{clipboard, launch, log, sys, time};
 use spotlight_ui::gfx::Gfx;
 use spotlight_ui::glass::{GlassPanel, GlassParams};
 use std::cell::RefCell;
@@ -44,14 +44,15 @@ mod rowlist;
 mod rows_data;
 
 pub use self::actions::{clip_time, ctrl_down, perform};
-pub use self::helpers::{action_glyph, action_title, hit, quick_file, recolor, spring, union, url_encode};
+pub use self::helpers::{
+  action_glyph, action_title, exclude_file, hit, quick_file, recolor, spring, union, url_encode,
+};
 pub use self::lifecycle::{close, finish_closing, init, init_tray, run_command, shutdown, toggle, toggle_mode};
 pub use self::procs::{ctl_proc, spot_proc};
 
 const WM_APPS: u32 = WM_APP + 80;
 const WM_CLOSE_SPOT: u32 = WM_APP + 81;
 const WM_FILES: u32 = WM_APP + 84;
-const WM_THUMBS: u32 = WM_APP + 85;
 const WM_MOUSELEAVE_SPOT: u32 = 0x02A3;
 const T_MORPH: usize = 1;
 const T_REGION: usize = 2;
@@ -87,7 +88,6 @@ type Rect = (f32, f32, f32, f32);
 enum Filter {
   Apps,
   Files,
-  Actions,
 }
 
 #[derive(Clone, PartialEq)]
@@ -156,6 +156,7 @@ struct Spot {
   circles: Vec<GlassPanel>,
   text_cache: HashMap<String, (CompositionDrawingSurface, i32, i32)>,
   icon_cache: HashMap<String, Option<CompositionDrawingSurface>>,
+  icon_misses: HashMap<String, u8>,
   geo: Geo,
   cur: Rect,
   buttons: bool,
@@ -174,10 +175,6 @@ struct Spot {
   cell_y: Vec<(usize, f32, f32)>,
   more_open: bool,
   headers: Vec<(usize, String)>,
-  recents: Arc<Mutex<Vec<(String, String)>>>,
-  thumbs: Arc<Mutex<HashMap<String, Bitmap>>>,
-  thumb_surf: HashMap<String, (CompositionDrawingSurface, u32, u32)>,
-  recents_requested: bool,
   morphing: bool,
   ftype: Option<usize>,
 }

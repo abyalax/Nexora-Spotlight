@@ -181,17 +181,7 @@ impl Spot {
     let tx = 52.0 * d;
     let right_pad = 70.0 * d;
     if self.query.is_empty() {
-      self.text(
-        &body,
-        self.mode.title(),
-        tx,
-        cy,
-        px,
-        400,
-        fg,
-        0.5,
-        w - tx - right_pad,
-      );
+      self.text(&body, self.mode.title(), tx, cy, px, 400, fg, 0.5, w - tx - right_pad);
     } else {
       let q = self.query.clone();
       let qw = self.text(&body, &q, tx, cy, px, 400, fg, 1.0, w - tx - right_pad - 90.0 * d);
@@ -210,7 +200,7 @@ impl Spot {
         );
       }
     }
-    let has_more = matches!(self.mode, Mode::Apps | Mode::Files | Mode::Clipboard);
+    let has_more = matches!(self.mode, Mode::Apps | Mode::Clipboard);
     if self.mode == Mode::Search {
       if let Some(row) = self.rows.get(self.sel).cloned()
         && matches!(row.kind, RKind::App | RKind::File)
@@ -255,14 +245,10 @@ impl Spot {
       let cy2 = top + chips_h / 2.0;
       let cpx = (13.0 * d).round() as i32;
       let items: Vec<(String, HitKind, bool)> = if self.mode == Mode::Search {
-        [
-          ("Applications", Filter::Apps),
-          ("Files", Filter::Files),
-          ("Actions", Filter::Actions),
-        ]
-        .into_iter()
-        .map(|(l, f)| (l.to_string(), HitKind::Filter(f), self.filter == Some(f)))
-        .collect()
+        [("Applications", Filter::Apps), ("Files", Filter::Files)]
+          .into_iter()
+          .map(|(l, f)| (l.to_string(), HitKind::Filter(f), self.filter == Some(f)))
+          .collect()
       } else {
         FTYPES
           .iter()
@@ -312,21 +298,22 @@ impl Spot {
     let _ = body.Children().and_then(|k| k.InsertAtTop(&area));
     let empty_q = self.query.trim().is_empty();
     match self.mode {
-      Mode::Apps if empty_q => self.draw_sections(&area, w, top, ph, fg, false),
+      Mode::Apps if empty_q => self.draw_sections(&area, w, top, ph, fg),
       Mode::Apps => self.draw_grid(&area, w, top, fg),
-      Mode::Files if empty_q => self.draw_sections(&area, w, top, ph, fg, true),
       _ => self.draw_rows(&area, w, top, 54.0 * d, ph, fg),
     }
 
     if self.more_open && has_more {
       let label = match self.mode {
         Mode::Clipboard => "Clear History",
-        Mode::Apps => if self.expanded.iter().all(|e| *e) {
-          "Collapse All"
-        } else {
-          "Show All"
-        },
-        _ => "Open Recent Folder",
+        Mode::Apps => {
+          if self.expanded.iter().all(|e| *e) {
+            "Collapse All"
+          } else {
+            "Show All"
+          }
+        }
+        _ => "",
       };
       let mpx = (13.0 * d).round() as i32;
       let mw = self.text_w(label, mpx, 500) + 28.0 * d;

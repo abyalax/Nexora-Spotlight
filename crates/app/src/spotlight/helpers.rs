@@ -54,24 +54,15 @@ pub fn quick_file() -> std::path::PathBuf {
   paths::config_dir().join("actions.txt")
 }
 
+/// Folder names the Files search skips; created with defaults on first use (see `filesearch::ExcludeRules`).
+pub fn exclude_file() -> std::path::PathBuf {
+  paths::config_dir().join("search_exclude.txt")
+}
+
 pub fn action_title(a: &model::ActionDef) -> String {
   a.title.to_string()
 }
 
-pub fn action_glyph(id: &str) -> (&'static str, [u8; 3]) {
-  match id {
-    "note" => ("\u{E70F}", [255, 204, 0]),
-    "timer" => ("\u{E916}", [255, 149, 0]),
-    "email" => ("\u{E715}", [10, 132, 255]),
-    "screenshot" => ("\u{E722}", [99, 99, 108]),
-    "lock" => ("\u{E72E}", [99, 99, 108]),
-    "desktop" => ("\u{E7F4}", [90, 200, 250]),
-    "dark" => ("\u{E790}", [88, 86, 214]),
-    "stage" => ("\u{E8A0}", [48, 209, 88]),
-    "mission" => ("\u{E7C4}", [10, 132, 255]),
-    "calc" => ("\u{E8EF}", [255, 149, 0]),
-    "taskmgr" => ("\u{E9D9}", [99, 99, 108]),
-    "settings" => ("\u{E713}", [142, 142, 147]),
-    _ => ("\u{E74D}", [255, 69, 58]),
-  }
+pub fn action_glyph(_id: &str) -> (&'static str, [u8; 3]) {
+  ("\u{E74D}", [255, 69, 58])
 }

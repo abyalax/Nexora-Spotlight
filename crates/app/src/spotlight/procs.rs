@@ -26,17 +26,6 @@ pub unsafe extern "system" fn ctl_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPA
         finish_closing();
         LRESULT(0)
       }
-      WM_THUMBS => {
-        with_spot(|s| {
-          if s.mode == Mode::Files && s.query.trim().is_empty() && !s.morphing {
-            let sel = s.sel;
-            s.rebuild_rows();
-            s.sel = sel.min(s.rows.len().saturating_sub(1));
-            s.render();
-          }
-        });
-        LRESULT(0)
-      }
       WM_FILES => {
         with_spot(|s| {
           if s.take_files() && matches!(s.mode, Mode::Search | Mode::Files) {
@@ -334,7 +323,7 @@ pub unsafe extern "system" fn spot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LP
                   s.render();
                   Run::Nothing
                 }
-                _ => Run::Open("shell:recent".to_string()),
+                _ => Run::Nothing,
               }
             }
             HitKind::FType(i) => {

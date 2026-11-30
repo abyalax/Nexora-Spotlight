@@ -80,22 +80,8 @@ impl Spot {
   }
 }
 
-pub fn run_action(id: &str) {
-  match id {
-    "note" => launch::run("notepad.exe", ""),
-    "timer" => launch::open("ms-clock:"),
-    "email" => launch::open("mailto:"),
-    "screenshot" => keys::chord(&[keys::WIN, keys::SHIFT, 0x53]),
-    "lock" => launch::run("rundll32.exe", "user32.dll,LockWorkStation"),
-    "desktop" => keys::chord(&[keys::WIN, 0x44]),
-    "dark" => prefs::toggle_dark(),
-    "calc" => launch::run("calc.exe", ""),
-    "taskmgr" => launch::run("taskmgr.exe", ""),
-    "settings" => launch::open("ms-settings:"),
-    "clearclip" => clipboard::clear(),
-    _ => {}
-  }
-}
+/// Actions are a placeholder until the automation feature lands, so there is nothing to run yet.
+pub fn run_action(_id: &str) {}
 
 pub fn clip_time(at: i64) -> String {
   let now_local = time::local_now();

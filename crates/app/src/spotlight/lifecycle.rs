@@ -245,7 +245,7 @@ pub(super) fn create(comp: &Compositor, mode: Mode) -> windows_core::Result<Box<
   let gfx = Gfx::shared(comp)?;
   let apps = apps::snapshot();
   let names = apps.iter().map(|a| a.name.clone()).collect();
-  let quick = model::parse_quick_keys(&std::fs::read_to_string(quick_file()).unwrap_or_default());
+  let quick = model::parse_quick_keys(ACTIONS, &std::fs::read_to_string(quick_file()).unwrap_or_default());
   let _ = mode;
   let s = Box::new(Spot {
     popup,
@@ -272,6 +272,7 @@ pub(super) fn create(comp: &Compositor, mode: Mode) -> windows_core::Result<Box<
     circles: vec![],
     text_cache: HashMap::new(),
     icon_cache: HashMap::new(),
+    icon_misses: HashMap::new(),
     geo: g,
     cur: idle,
     buttons: false,
@@ -290,10 +291,6 @@ pub(super) fn create(comp: &Compositor, mode: Mode) -> windows_core::Result<Box<
     cell_y: vec![],
     more_open: false,
     headers: vec![],
-    recents: Arc::new(Mutex::new(vec![])),
-    thumbs: Arc::new(Mutex::new(HashMap::new())),
-    thumb_surf: HashMap::new(),
-    recents_requested: false,
     morphing: false,
     ftype: None,
   });

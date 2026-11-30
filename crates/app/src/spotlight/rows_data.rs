@@ -1,46 +1,7 @@
 use super::*;
-use super::{action_title, clip_time, url_encode};
+use super::{action_title, clip_time, exclude_file, url_encode};
 
 impl Spot {
-  pub(super) fn request_recents(&mut self) {
-    if self.recents_requested {
-      return;
-    }
-    self.recents_requested = true;
-    let (rec, th) = (self.recents.clone(), self.thumbs.clone());
-    let h = CTL
-      .with(|c| c.borrow().as_ref().map(|c| c.hwnd.0 as isize))
-      .unwrap_or(0);
-    let px = (180.0 * self.dpi) as i32;
-    std::thread::spawn(move || unsafe {
-      use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
-      let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
-      let list = spotlight_platform::recent::list(15);
-      *rec.lock().unwrap() = list.clone();
-      let _ = PostMessageW(Some(HWND(h as *mut _)), WM_THUMBS, WPARAM(0), LPARAM(0));
-      for (_, p) in list {
-        if let Some(b) = icons::thumbnail(&p, px) {
-          th.lock().unwrap().insert(p, b);
-          let _ = PostMessageW(Some(HWND(h as *mut _)), WM_THUMBS, WPARAM(0), LPARAM(0));
-        }
-      }
-      if com {
-        CoUninitialize();
-      }
-    });
-  }
-
-  pub(super) fn thumb_for(&mut self, path: &str, box_px: f32) -> Option<(CompositionDrawingSurface, f32, f32)> {
-    if !self.thumb_surf.contains_key(path) {
-      let b = self.thumbs.lock().unwrap().get(path).cloned()?;
-      let s = self.gfx.surface_from_bgra(b.w, b.h, &b.bgra).ok()?;
-      self.thumb_surf.insert(path.to_string(), (s, b.w, b.h));
-    }
-    let (s, w, h) = self.thumb_surf.get(path)?.clone();
-    let k = (box_px / w as f32).min(box_px / h as f32);
-    Some((s, w as f32 * k, h as f32 * k))
-  }
-
   /// App suggestions: paths listed in the optional `pins.txt` and `recents.txt` of the config dir (one per line), then the
   /// rest A-Z.
   pub(super) fn suggestions(&self) -> Vec<usize> {
@@ -102,15 +63,6 @@ impl Spot {
             });
           }
         }
-        if f.is_none() || f == Some(Filter::Actions) {
-          let titles = |a: &model::ActionDef| action_title(a);
-          for i in model::rank_actions(&q, &self.quick, &titles)
-            .into_iter()
-            .take(if f.is_some() { 8 } else { 2 })
-          {
-            self.rows.push(self.action_row(i));
-          }
-        }
         if f.is_none() || f == Some(Filter::Files) {
           for h in self.files.iter().take(if f.is_some() { 8 } else { 3 }) {
             self.rows.push(Row {
@@ -153,25 +105,13 @@ impl Spot {
         };
         let (mut rows, mut sections) = (Vec::new(), Vec::new());
         let sugg = self.suggestions();
-        push(
-          &mut rows,
-          &mut sections,
-          "Suggestions".to_string(),
-          sugg,
-          &self.apps,
-        );
+        push(&mut rows, &mut sections, "Suggestions".to_string(), sugg, &self.apps);
         for c in appcat::ALL {
           let mut v: Vec<usize> = (0..self.apps.len())
             .filter(|&i| appcat::guess(&self.apps[i].name, &self.apps[i].path) == c)
             .collect();
           v.sort_by_key(|&i| self.apps[i].name.to_lowercase());
-          push(
-            &mut rows,
-            &mut sections,
-            c.title().to_string(),
-            v,
-            &self.apps,
-          );
+          push(&mut rows, &mut sections, c.title().to_string(), v, &self.apps);
         }
         self.rows = rows;
         self.sections = sections;
@@ -189,19 +129,6 @@ impl Spot {
             path: a.path.clone(),
           });
         }
-      }
-      Mode::Files if q.is_empty() => {
-        let rec = self.recents.lock().unwrap().clone();
-        for (n, p) in rec.into_iter().filter(|(_, p)| of_type(p, self.ftype)) {
-          self.rows.push(Row {
-            kind: RKind::File,
-            title: n,
-            sub: p.clone(),
-            path: p,
-          });
-        }
-        self.sections = vec![("Recents".to_string(), 0..self.rows.len())];
-        self.expanded = vec![true];
       }
       Mode::Files => {
         for h in self.files.iter().filter(|h| of_type(&h.path, self.ftype)) {
@@ -233,7 +160,7 @@ impl Spot {
           }
         } else {
           let titles = |a: &model::ActionDef| action_title(a);
-          for i in model::rank_actions(&q, &self.quick, &titles) {
+          for i in model::rank_actions(ACTIONS, &q, &self.quick, &titles) {
             self.rows.push(self.action_row(i));
           }
         }
@@ -243,12 +170,7 @@ impl Spot {
         for e in clipboard::history() {
           if ql.is_empty() || e.text.to_lowercase().contains(&ql) {
             let first = e.text.lines().next().unwrap_or("").trim().to_string();
-            let sub = format!(
-              "{} \u{00B7} {} {}",
-              "text",
-              "Copied",
-              clip_time(e.at)
-            );
+            let sub = format!("{} \u{00B7} {} {}", "text", "Copied", clip_time(e.at));
             self.rows.push(Row {
               kind: RKind::Clip,
               title: first,
@@ -273,7 +195,8 @@ impl Spot {
       .with(|c| c.borrow().as_ref().map(|c| c.hwnd.0 as isize))
       .unwrap_or(0);
     std::thread::spawn(move || {
-      let hits = filesearch::search(&q);
+      let rules = filesearch::ExcludeRules::load_or_seed(&exclude_file());
+      let hits = filesearch::search(&q, &rules);
       {
         let mut g = shared.lock().unwrap();
         if r#gen >= g.0 {

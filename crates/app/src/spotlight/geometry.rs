@@ -124,9 +124,6 @@ impl Spot {
     self.pscroll = 0.0;
     self.more_open = false;
     self.ftype = None;
-    if mode == Mode::Files {
-      self.request_recents();
-    }
     self.rebuild_rows();
   }
 
