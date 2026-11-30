@@ -236,6 +236,24 @@ pub fn style_icon_v(bgra: &[u8], style: crate::settings::IconStyle, tint_index: 
   out
 }
 
+/// Centers a non-square bitmap on a transparent square canvas so every icon can go through [`plate`] and end up with
+/// the same footprint. Returns the pixels and the new side length.
+pub fn pad_square(bgra: &[u8], w: u32, h: u32) -> (Vec<u8>, u32) {
+  let n = w.max(h);
+  if w == h || w == 0 || bgra.len() < (w * h * 4) as usize {
+    return (bgra.to_vec(), n);
+  }
+  let mut out = vec![0u8; (n * n * 4) as usize];
+  let (ox, oy) = ((n - w) / 2, (n - h) / 2);
+  let row = (w * 4) as usize;
+  for y in 0..h {
+    let src = (y * w * 4) as usize;
+    let dst = (((y + oy) * n + ox) * 4) as usize;
+    out[dst..dst + row].copy_from_slice(&bgra[src..src + row]);
+  }
+  (out, n)
+}
+
 pub fn plate(bgra: &[u8], n: u32) -> Vec<u8> {
   if n < 8 || bgra.len() < (n * n * 4) as usize {
     return bgra.to_vec();
@@ -454,5 +472,22 @@ mod tests {
     for px in p.chunks_exact(4) {
       assert!(px[0] <= px[3] && px[1] <= px[3] && px[2] <= px[3]);
     }
+  }
+
+  #[test]
+  fn pad_square_centers_wide_and_tall_bitmaps() {
+    let wide = vec![255u8; 4 * 2 * 4];
+    let (p, n) = pad_square(&wide, 4, 2);
+    assert_eq!(n, 4);
+    assert_eq!(p.len(), 4 * 4 * 4);
+    assert_eq!(p[3], 0, "top row is transparent padding");
+    assert_eq!(p[((4 + 1) * 4) + 3], 255, "the bitmap starts on the second row");
+    let tall = vec![255u8; 2 * 4 * 4];
+    let (p, n) = pad_square(&tall, 2, 4);
+    assert_eq!(n, 4);
+    assert_eq!(p[3], 0, "left column is transparent padding");
+    assert_eq!(p[(1 * 4) + 3], 255, "the bitmap starts on the second column");
+    let sq = vec![7u8; 3 * 3 * 4];
+    assert_eq!(pad_square(&sq, 3, 3), (sq, 3));
   }
 }

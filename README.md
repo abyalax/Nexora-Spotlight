@@ -18,12 +18,12 @@ A fast and lightweight launcher for Windows 11, written in Rust. It runs as a si
 
 ## Hot keys
 
-| Shortcut                   | Action                                                            |
-| -------------------------- | ----------------------------------------------------------------- |
-| `Alt` + `Space`            | Spotlight (configurable: `search_hotkey_mod`, `search_hotkey_vk`) |
-| `Ctrl` + `Shift` + `Space` | Apps mode                                                         |
-| `Ctrl` + `1` … `4`         | Inside Spotlight: Apps · Files · Actions · Clipboard              |
-| `Esc`                      | Close                                                             |
+| Shortcut                    | Action                                                            |
+| --------------------------- | ----------------------------------------------------------------- |
+| `Alt` + `Space`             | Spotlight (configurable: `search_hotkey_mod`, `search_hotkey_vk`) |
+| `[Mod]` + `Shift` + `Space` | Apps mode (uses same modifier as search hotkey)                   |
+| `Ctrl` + `1` … `4`          | Inside Spotlight: Apps · Files · Actions · Clipboard              |
+| `Esc`                       | Close                                                             |
 
 ## Command line
 

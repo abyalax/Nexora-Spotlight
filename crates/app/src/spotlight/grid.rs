@@ -5,7 +5,9 @@ impl Spot {
   pub(super) fn draw_sections(&mut self, area: &ContainerVisual, w: f32, top: f32, ph: f32, fg: [u8; 3]) {
     let d = self.dpi;
     let cw = (w - 32.0 * d) / COLS as f32;
-    let (icon, ch) = (56.0 * d, 98.0 * d);
+    // Icons grow with the panel (like macOS Launchpad) instead of staying a fixed size.
+    let icon = self.icon_size(cw, 52.0, 88.0);
+    let ch = icon + 42.0 * d;
     let hh = 34.0 * d;
     self.view = (top, ph);
     self.cell_y.clear();
@@ -104,11 +106,21 @@ impl Spot {
           );
         }
         let iy = y0 + 6.0 * d;
+        let center = Vector3 {
+          X: cx,
+          Y: iy + icon / 2.0,
+          Z: 0.0,
+        };
+        let icon_area = if idx == self.sel {
+          self.icon_box(area, &row, center)
+        } else {
+          area.clone()
+        };
         match self.icon_surface(&row.path, (icon * 1.6) as i32) {
           Some(s) => {
-            self.sprite(area, &s, cx - icon / 2.0, iy, icon, icon, 1.0);
+            self.sprite(&icon_area, &s, cx - icon / 2.0, iy, icon, icon, 1.0);
           }
-          _ => self.icon_fallback(area, &row.title, cx - icon / 2.0, iy, icon, fg),
+          _ => self.icon_fallback(&icon_area, &row.title, cx - icon / 2.0, iy, icon, fg),
         }
         let lpx = (12.0 * d).round() as i32;
         let lw = self.text_w(&row.title, lpx, 400).min(cw - 10.0 * d);
@@ -151,7 +163,7 @@ impl Spot {
   pub(super) fn draw_grid(&mut self, content: &ContainerVisual, w: f32, top: f32, fg: [u8; 3]) {
     let d = self.dpi;
     let (cw, ch) = ((w - 40.0 * d) / COLS as f32, self.cell_h());
-    let icon = (cw * 0.5).min(72.0 * d);
+    let icon = self.icon_size(cw, 52.0, 72.0);
     let per = COLS * GRID_ROWS;
     let start = self.scroll * COLS;
     let n = self.rows.len();
@@ -208,11 +220,21 @@ impl Spot {
           },
         );
       }
+      let center = Vector3 {
+        X: cx,
+        Y: cy0 + 8.0 * d + icon / 2.0,
+        Z: 0.0,
+      };
+      let icon_area = if idx == self.sel {
+        self.icon_box(content, &row, center)
+      } else {
+        content.clone()
+      };
       match self.icon_surface(&row.path, (icon * 1.6) as i32) {
         Some(s) => {
-          self.sprite(content, &s, cx - icon / 2.0, cy0 + 8.0 * d, icon, icon, 1.0);
+          self.sprite(&icon_area, &s, cx - icon / 2.0, cy0 + 8.0 * d, icon, icon, 1.0);
         }
-        _ => self.icon_fallback(content, &row.title, cx - icon / 2.0, cy0 + 8.0 * d, icon, fg),
+        _ => self.icon_fallback(&icon_area, &row.title, cx - icon / 2.0, cy0 + 8.0 * d, icon, fg),
       }
       let lw = self
         .text_w(&row.title, (13.0 * d).round() as i32, 400)
@@ -230,6 +252,32 @@ impl Spot {
       );
       self.hits.push(((cx - cw / 2.0, cy0, cw, ch), HitKind::Cell(idx)));
     }
+  }
+
+  /// Icon edge in pixels for a cell `cw` wide: about 56% of the cell, kept between `min` and `max` (both in dp).
+  fn icon_size(&self, cw: f32, min: f32, max: f32) -> f32 {
+    (cw * 0.56).clamp(min * self.dpi, max * self.dpi)
+  }
+
+  /// Container that magnifies only the icon of the selected cell, like the Dock; the label stays put.
+  fn icon_box(&mut self, parent: &ContainerVisual, row: &Row, center: Vector3) -> ContainerVisual {
+    let Ok(c) = self.comp.CreateContainerVisual() else {
+      return parent.clone();
+    };
+    let _ = parent.Children().and_then(|k| k.InsertAtTop(&c));
+    let key = format!("{}|{}", row.title, row.path);
+    if self.icon_popped.as_deref() == Some(key.as_str()) {
+      let _ = c.SetCenterPoint(center);
+      let _ = c.SetScale(Vector3 {
+        X: motion::HOVER_ICON,
+        Y: motion::HOVER_ICON,
+        Z: 1.0,
+      });
+    } else {
+      let _ = motion::hover_pop(&self.comp, &c, center, motion::HOVER_ICON);
+      self.icon_popped = Some(key);
+    }
+    c
   }
 
   pub(super) fn sel_box(

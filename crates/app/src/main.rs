@@ -2,7 +2,7 @@
 #![allow(dead_code)]
 //! `nexora-spotlight.exe`: Spotlight as a standalone app.
 //!
-//! Owns the search hot keys (Alt+Space by default, Ctrl+Shift+Space for Apps), the search window and the clipboard
+//! Owns the search hot keys (Alt+Space by default, [Mod]+Shift+Space for Apps), the search window and the clipboard
 //! history. Settings come from `settings.cfg` and are re-read each time the panel opens. Run by hand,
 //! `nexora-spotlight.exe --mode apps` opens (or closes) that mode in the running instance.
 

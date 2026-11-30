@@ -103,8 +103,10 @@ impl Spot {
     let plates = prefs::get().icon_plates;
     let s = icons::load(path, px).and_then(|mut b| {
       if !icons::is_themed(path) {
-        if plates && b.w == b.h {
-          b.bgra = spotlight_core::iconplate::plate(&b.bgra, b.w);
+        if plates {
+          // Wide or tall icons are centered on a square first, so every app ends up on the same macOS-style plate.
+          let (square, n) = spotlight_core::iconplate::pad_square(&b.bgra, b.w, b.h);
+          (b.bgra, b.w, b.h) = (spotlight_core::iconplate::plate(&square, n), n, n);
         }
         let p = prefs::get();
         b.bgra = spotlight_core::iconplate::style_icon_v(&b.bgra, p.icon_style, p.icon_tint, prefs::icon_dark());

@@ -117,6 +117,8 @@ pub fn vec3(comp: &Compositor, obj: &impl Interface, prop: &str, from: Vector3, 
 pub const HOVER_POP_MS: u32 = 280;
 pub const HOVER_ROW: f32 = 1.03;
 pub const HOVER_BUTTON: f32 = 1.08;
+/// Dock-style magnification of the icon itself while its cell is hovered or selected.
+pub const HOVER_ICON: f32 = 1.14;
 
 pub fn fit_pop(want: f32, half: f32, room: f32) -> f32 {
   if half <= 0.0 {

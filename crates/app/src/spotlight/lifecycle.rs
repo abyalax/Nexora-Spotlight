@@ -67,18 +67,25 @@ fn register_hotkeys(hwnd: HWND) {
       log::line("spotlight", "Hot key disabled (mod=0)");
     }
 
-    if RegisterHotKey(
-      Some(hwnd),
-      HOTKEY_APPS,
-      MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT,
-      VK_SPACE.0 as u32,
-    )
-    .is_err()
-    {
-      log::line(
-        "spotlight",
-        "Ctrl+Shift+Space is used by another program; the Apps hot key is disabled",
-      );
+    // Apps hotkey: use the same modifier as search hotkey plus Shift
+    let apps_mod_flags = mod_flags.map(|mods| mods | MOD_SHIFT);
+    if let Some(mods) = apps_mod_flags {
+      if RegisterHotKey(Some(hwnd), HOTKEY_APPS, mods | MOD_NOREPEAT, vk).is_err() {
+        let mod_name = match s.search_hotkey_mod {
+          0 => "none",
+          1 => "Alt",
+          2 => "Ctrl",
+          4 => "Shift",
+          8 => "Win",
+          _ => "Ctrl",
+        };
+        log::line(
+          "spotlight",
+          &format!("{}+Shift+Space is used by another program; the Apps hot key is disabled", mod_name),
+        );
+      }
+    } else {
+      log::line("spotlight", "Apps hot key disabled (search hotkey mod=0)");
     }
   }
 }
@@ -280,6 +287,7 @@ pub(super) fn create(comp: &Compositor, mode: Mode) -> windows_core::Result<Box<
     side_fading: false,
     hover_mode: None,
     popped: None,
+    icon_popped: None,
     tracking: false,
     clip,
     side,
