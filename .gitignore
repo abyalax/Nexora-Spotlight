@@ -1,0 +1,35 @@
+# build
+/target/
+/dist/
+
+# local machine config (private toolchain paths)
+/.cargo/
+
+# editor / OS files
+.vs/
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+desktop.ini
+
+# local test data
+*.log
+
+# private data / test output: never commit
+/scratch/
+*.local
+.env
+.env.*
+*.pfx
+*.pem
+*.key
+*.p12
+*.patch
+settings.cfg
+actions.txt
+pins.txt
+recents.txt
+/target*/
+*.zip
+*.exe

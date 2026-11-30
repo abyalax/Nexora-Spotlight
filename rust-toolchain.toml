@@ -1,0 +1,6 @@
+# Use the latest stable Rust toolchain for local builds and CI.
+# Pinned to Rust 1.100.1 so local builds and CI use the same compiler.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy", "rust-analyzer"]
+profile = "minimal"

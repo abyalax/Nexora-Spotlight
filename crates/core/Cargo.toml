@@ -1,0 +1,8 @@
+[package]
+name = "spotlight-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license = "PolyForm-Noncommercial-1.0.0"
+
+[dependencies]
