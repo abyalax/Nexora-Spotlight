@@ -116,6 +116,9 @@ pub fn perform(r: Run) {
     Run::Copy(t) => {
       clipboard::copy_text(&t);
     }
+    Run::Admin(p) => launch::run_as_admin(&p),
+    Run::Reveal(p) => launch::reveal(&p),
+    Run::AddIcon(p) => crate::iconedit::add_to_pack(&p),
   }
 }
 

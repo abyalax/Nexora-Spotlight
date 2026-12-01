@@ -67,6 +67,7 @@ pub unsafe extern "system" fn spot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LP
           && let Some(ch) = char::from_u32(c)
         {
           with_spot(|s| {
+            s.menu = None;
             if s.editing.is_some() {
               if ch.is_ascii_alphanumeric() && s.edit_buf.len() < 6 {
                 s.edit_buf.push(ch.to_ascii_lowercase());
@@ -90,6 +91,11 @@ pub unsafe extern "system" fn spot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LP
         }
         if vk == VK_ESCAPE.0 {
           let handled = with_spot(|s| {
+            if s.menu.is_some() {
+              s.menu = None;
+              s.render();
+              return true;
+            }
             if s.icon_edit.is_some() {
               // First Esc clears what was typed, the second leaves the icon picker.
               if s.query.is_empty() {
@@ -124,6 +130,7 @@ pub unsafe extern "system" fn spot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LP
           }
         } else if vk == VK_BACK.0 {
           with_spot(|s| {
+            s.menu = None;
             if s.editing.is_some() {
               s.edit_buf.pop();
               s.render();
@@ -133,7 +140,10 @@ pub unsafe extern "system" fn spot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LP
             s.query_changed();
           });
         } else if vk == VK_F2.0 {
-          with_spot(|s| s.start_icon_edit());
+          with_spot(|s| {
+            s.menu = None;
+            s.start_icon_edit();
+          });
         } else if vk == VK_TAB.0 {
           with_spot(|s| {
             if s.mode == Mode::Actions || s.mode == Mode::Search {
@@ -148,6 +158,12 @@ pub unsafe extern "system" fn spot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LP
               v if v == VK_LEFT.0 => (-1, 0),
               _ => (1, 0),
             };
+            if s.menu.is_some() {
+              if dy != 0 {
+                s.menu_move(dy);
+              }
+              return;
+            }
             if (dx != 0 && s.mode != Mode::Apps) || s.editing.is_some() {
               return;
             }
@@ -155,6 +171,9 @@ pub unsafe extern "system" fn spot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LP
           });
         } else if vk == VK_RETURN.0 {
           let run = with_spot(|s| {
+            if s.menu.is_some() {
+              return s.menu_enter();
+            }
             if s.editing.is_some() {
               s.finish_edit_key(true);
               return Run::Nothing;
@@ -172,6 +191,7 @@ pub unsafe extern "system" fn spot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LP
       WM_MOUSEWHEEL => {
         let delta = (wp.0 >> 16) as i16;
         with_spot(|s| {
+          s.menu = None;
           if matches!(s.mode, Mode::Apps | Mode::Files) && s.query.trim().is_empty() {
             let max = (s.content_h - (s.view.1 - s.view.0)).max(0.0);
             s.pscroll = (s.pscroll + if delta < 0 { 72.0 } else { -72.0 } * s.dpi).clamp(0.0, max);
@@ -209,6 +229,20 @@ pub unsafe extern "system" fn spot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LP
             }
           }
           if s.morphing {
+            return;
+          }
+          if s.menu.is_some() {
+            let over = s.hits.iter().find(|(r, _)| hit(*r, x, y)).and_then(|(_, k)| match k {
+              HitKind::Menu(i) => Some(*i),
+              _ => None,
+            });
+            if let Some(m) = s.menu.as_mut()
+              && over != m.sel
+              && over.is_some()
+            {
+              m.sel = over;
+              s.render();
+            }
             return;
           }
           if s.compact() {
@@ -275,7 +309,20 @@ pub unsafe extern "system" fn spot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LP
       WM_LBUTTONUP => {
         let (x, y) = ((lp.0 as i16) as f32, ((lp.0 >> 16) as i16) as f32);
         let run = with_spot(|s| {
-          let Some(k) = s.hits.iter().find(|(r, _)| hit(*r, x, y)).map(|(_, k)| *k) else {
+          let k = s.hits.iter().find(|(r, _)| hit(*r, x, y)).map(|(_, k)| *k);
+          if s.menu.is_some() {
+            // A click inside the menu picks an entry; a click anywhere else only closes the menu.
+            return match k {
+              Some(HitKind::Menu(i)) => s.menu_pick(i),
+              Some(HitKind::MenuBg) => Run::Nothing,
+              _ => {
+                s.menu = None;
+                s.render();
+                Run::Nothing
+              }
+            };
+          }
+          let Some(k) = k else {
             return Run::Nothing;
           };
           match k {
@@ -338,6 +385,7 @@ pub unsafe extern "system" fn spot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LP
               Run::Nothing
             }
             HitKind::CopyRow(i) => s.rows.get(i).map(|r| Run::Copy(r.path.clone())).unwrap_or(Run::Nothing),
+            HitKind::Menu(_) | HitKind::MenuBg => Run::Nothing,
           }
         })
         .unwrap_or(Run::Nothing);
@@ -349,24 +397,33 @@ pub unsafe extern "system" fn spot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LP
       }
       WM_RBUTTONUP => {
         let (x, y) = ((lp.0 as i16) as f32, ((lp.0 >> 16) as i16) as f32);
-        // Only apps get a menu. The state is read first and released, because the menu runs its own message loop.
-        let target = with_spot(|s| {
-          if s.icon_edit.is_some() {
-            return None;
+        with_spot(|s| {
+          // A right click on the open menu itself does nothing.
+          if s.menu.is_some()
+            && matches!(
+              s.hits.iter().find(|(r, _)| hit(*r, x, y)).map(|(_, k)| *k),
+              Some(HitKind::Menu(_) | HitKind::MenuBg)
+            )
+          {
+            return;
           }
-          let i = s.hits.iter().find_map(|(r, k)| match k {
-            HitKind::Row(i) | HitKind::Cell(i) if hit(*r, x, y) => Some(*i),
-            _ => None,
-          })?;
-          s.sel = i;
-          let row = s.rows.get(i)?;
-          (row.kind == RKind::App && !row.path.is_empty()).then(|| (row.path.clone(), row.title.clone()))
-        })
-        .flatten();
-        if let Some((path, name)) = target {
-          with_spot(|s| s.render());
-          super::ctxmenu::show(hwnd, &path, &name);
-        }
+          let row = s
+            .hits
+            .iter()
+            .find_map(|(r, k)| match k {
+              HitKind::Row(i) | HitKind::Cell(i) if hit(*r, x, y) => Some(*i),
+              _ => None,
+            });
+          // Right click on an app or file opens its menu; anywhere else closes a menu that is open.
+          let was_open = s.menu.is_some();
+          let opened = row.is_some_and(|i| s.open_menu(i, x, y));
+          if !opened {
+            s.menu = None;
+          }
+          if opened || was_open {
+            s.render();
+          }
+        });
         LRESULT(0)
       }
       WM_ACTIVATE => {

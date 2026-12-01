@@ -38,7 +38,10 @@ impl Spot {
       return g.max_h;
     }
     let n = self.rows.len().clamp(1, 8) as f32;
-    (g.h + 42.0 * d + n * 54.0 * d + 12.0 * d).min(g.max_h)
+    let rows_h = g.h + 42.0 * d + n * 54.0 * d + 12.0 * d;
+    // An open right-click menu needs room below the input line even when the list is short.
+    let menu_h = if self.menu.is_some() { g.h + self.menu_h() + 16.0 * d } else { 0.0 };
+    rows_h.max(menu_h).min(g.max_h)
   }
 
   pub(super) fn panel_rect(&self) -> Rect {
@@ -135,6 +138,7 @@ impl Spot {
     self.more_open = false;
     self.ftype = None;
     self.icon_edit = None;
+    self.menu = None;
     self.rebuild_rows();
   }
 

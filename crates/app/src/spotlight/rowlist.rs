@@ -265,7 +265,10 @@ impl Spot {
           key
         };
         let cpx = (12.0 * d).round() as i32;
-        let cw = self.text_w(&label, cpx, 500) + 18.0 * d;
+        // While editing, the chip is a real input: the text is followed by the blinking caret, not a typed "|".
+        let caret_w = (1.5 * d).round().max(1.0);
+        let text_w = if label.is_empty() { 0.0 } else { self.text_w(&label, cpx, 500) };
+        let cw = text_w + 18.0 * d + if editing { caret_w + 3.0 * d } else { 0.0 };
         let r: Rect = (w - cw - 24.0 * d, icy - 11.0 * d, cw, 22.0 * d);
         self.rect(
           area,
@@ -278,7 +281,7 @@ impl Spot {
             B: fg[2],
           },
         );
-        let lw = self.text(
+        self.text(
           area,
           &label,
           crate::spotlight::canvas::TextPosition {
@@ -290,15 +293,7 @@ impl Spot {
           crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 0.75 },
         );
         if editing {
-          let caret_w = (1.5 * d).round().max(1.0);
-          self.caret(
-            area,
-            r.0 + 9.0 * d + lw - 1.0 * d,
-            icy,
-            (cpx as f32 * 1.4).round(),
-            caret_w,
-            fg,
-          );
+          self.caret(area, r.0 + 9.0 * d + text_w, icy, (cpx as f32 * 1.3).round(), caret_w, fg);
         }
       }
       if matches!(row.kind, RKind::Clip) {

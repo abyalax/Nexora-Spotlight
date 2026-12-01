@@ -1,4 +1,4 @@
-use super::recolor;
+use super::{recolor, tail_chars};
 use super::*;
 
 #[derive(Clone, Copy)]
@@ -365,5 +365,64 @@ impl Spot {
       parent.Children()?.InsertAtTop(&v)
     };
     let _ = go();
+  }
+
+  /// The end of `s` that can ever be visible in a lane `need` pixels wide when the text is pushed left so that its end
+  /// stays in view: just enough characters to fill `need`. Very long input is then drawn from this tail, not as one
+  /// huge image.
+  pub(super) fn visible_tail(&self, s: &str, px: i32, weight: i32, need: f32) -> String {
+    if self.text_w(s, px, weight) <= need {
+      return s.to_string();
+    }
+    let (mut lo, mut hi) = (1usize, s.chars().count());
+    while lo < hi {
+      let mid = (lo + hi) / 2;
+      if self.text_w(tail_chars(s, mid), px, weight) >= need {
+        hi = mid;
+      } else {
+        lo = mid + 1;
+      }
+    }
+    tail_chars(s, lo).to_string()
+  }
+
+  /// A text input line: `s` followed by the blinking caret, inside a clipped lane `avail` pixels wide that starts at
+  /// `x`. When the text is longer than the lane it slides left, so the newest characters and the caret are always
+  /// visible. Returns the width of the drawn text and how far it was pushed left (0 when it fits).
+  #[allow(clippy::too_many_arguments)]
+  pub(super) fn input_line(
+    &mut self,
+    parent: &ContainerVisual,
+    s: &str,
+    x: f32,
+    cy: f32,
+    lane_h: f32,
+    avail: f32,
+    px: i32,
+    fg: [u8; 3],
+  ) -> (f32, f32) {
+    let d = self.dpi;
+    let (caret_w, caret_h) = ((2.0 * d).round().max(1.0), (px as f32 * 1.3).round());
+    let q = self.visible_tail(s, px, 400, avail + 2.0 * px as f32);
+    let tw = self.text_w(&q, px, 400);
+    // Room kept free right of the caret, so it never sits flush against the clip edge.
+    let over = (tw + 1.0 * d + caret_w + 4.0 * d - avail).max(0.0);
+    if let Ok(lane) = self.comp.CreateContainerVisual() {
+      let _ = lane.SetOffset(Vector3 { X: x, Y: 0.0, Z: 0.0 });
+      let _ = lane.SetSize(Vector2 { X: avail, Y: lane_h });
+      if let Ok(c) = self.comp.CreateInsetClip() {
+        let _ = lane.SetClip(&c);
+      }
+      let _ = parent.Children().and_then(|k| k.InsertAtTop(&lane));
+      self.text(
+        &lane,
+        &q,
+        TextPosition { x: -over, cy, max_w: tw + 64.0 },
+        TextStyle { px, weight: 400 },
+        ColorOpacity { rgb: fg, op: 1.0 },
+      );
+      self.caret(&lane, tw - over + 1.0 * d, cy, caret_h, caret_w, fg);
+    }
+    (tw, over)
   }
 }

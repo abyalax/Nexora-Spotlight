@@ -236,31 +236,17 @@ impl Spot {
       );
       self.caret(&body, tx, cy, caret_h, caret_w, fg);
     } else {
-      // Only the tail of the input that fits is drawn, so the text scrolls left as it grows and the newest characters
-      // and the caret always stay in view.
-      let full = self.query.clone();
-      let room = (avail - caret_w - 3.0 * d).max(8.0 * d);
-      let (q, tw) = self.fit_tail(&full, px, 400, room);
-      let clipped = q.len() < full.len();
-      self.text(
-        &body,
-        q,
-        crate::spotlight::canvas::TextPosition {
-          x: tx,
-          cy,
-          max_w: tw + 4.0,
-        },
-        crate::spotlight::canvas::TextStyle { px, weight: 400 },
-        crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 1.0 },
-      );
-      self.caret(&body, tx + tw + 1.0 * d, cy, caret_h, caret_w, fg);
+      // The input is pushed left by however much it overflows, so the end of what is being typed (and the caret)
+      // always stays in view instead of being cut off by the right edge.
+      let typed = self.query.clone();
+      let (tw, over) = self.input_line(&body, &typed, tx, cy, g.h, avail, px, fg);
       let open = format!("\u{2014} {}", "Open");
       let hpx = (16.0 * d).round() as i32;
       let hw = self.text_w(&open, hpx, 400);
       if self.mode == Mode::Search
         && self.icon_edit.is_none()
         && !self.rows.is_empty()
-        && !clipped
+        && over == 0.0
         && tw + caret_w + 8.0 * d + hw <= avail
       {
         self.text(
@@ -432,6 +418,14 @@ impl Spot {
         crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 0.95 },
       );
       self.hits.insert(hits0, (r, HitKind::MoreItem));
+    }
+
+    // The right-click menu goes on top of everything, and its hit rectangles come first so they win over the rows.
+    if self.menu.is_some() {
+      let menu_hits = self.draw_menu(&body, t, fg);
+      for (k, h) in menu_hits.into_iter().enumerate() {
+        self.hits.insert(hits0 + k, h);
+      }
     }
 
     for h in &mut self.hits[hits0..] {

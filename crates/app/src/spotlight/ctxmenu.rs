@@ -91,10 +91,10 @@ pub(super) fn show(hwnd: HWND, path: &str, name: &str) {
 }
 
 /// Asks for a PNG, copies it into the icon pack under the app's name and uses it as that app's icon.
-fn add_to_pack(hwnd: HWND, path: &str, name: &str) {
+fn add_to_pack(hwnd: HWND, path: &str, _name: &str) {
   let picked = pick::open_file("Add new icon to pack", &[("PNG image", "*.png")]);
   if let Some(src) = picked
-    && let Some(dest) = crate::iconedit::add_to_pack(&src, name)
+    && let Ok(dest) = crate::iconedit::import_into_pack(std::path::Path::new(&src))
   {
     crate::iconedit::set(path, Some(&dest.to_string_lossy()));
     with_spot(|s| s.icons_changed());

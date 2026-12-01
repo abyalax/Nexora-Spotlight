@@ -15,7 +15,8 @@ A fast and lightweight launcher for Windows 11, written in Rust. It runs as a si
 - **Actions** with your own quick keys (stored in `actions.txt`).
 - Optional **clipboard history**, kept in memory only (last 8 hours).
 - **Icon pack** from `%APPDATA%\nexora\icons`: apps and files get a pack icon by loose name match (`Google Chrome`,
-  `chrome.exe` and `Chrome` all find the Chrome icon). **F2** or right click on an app changes its icon.
+  `chrome.exe` and `Chrome` all find the Chrome icon). **F2** changes the icon of the selected app; right click on an app or file opens a menu
+  (Run as administrator, Open file location, Change icon, Add new icon to pack).
 - File search lists files **and folders**, never the same entry twice, and opens on the monitor the mouse is on.
 - One instance per config directory. A second launch with flags talks to the running instance.
 
@@ -122,7 +123,11 @@ Every app and file icon is looked up in the pack first. Names are matched loosel
 in the pack is close. Windows tools map to fixed icons (`explorer.exe` -> Finder, `cmd.exe` -> Terminal ...), documents
 to their type icon, folders to a folder icon.
 
-**Change an icon:** select an app, press `F2` (or right click it), type part of an icon name or an image path, `Enter`.
+**Change an icon:** select an app, press `F2` (or right click it and choose *Change icon*), type part of an icon name or an image path, `Enter`.
+
+**Right click menu:** on an app (quick search suggestions and the Applications list): *Run as administrator*, *Open file location*, *Change icon*, *Add new icon to pack (AppData)*
+(pick an image: it is copied to `%APPDATA%\nexora\icons` and used for that app). On a file: *Open file location*. Store apps have no file, so they only get the two icon entries.
+`Up`/`Down` + `Enter` work in the menu, `Esc` or a click elsewhere closes it.
 `Automatic icon` (first row) goes back to the match. `Esc` clears the text, a second `Esc` leaves. Choices are saved in
 `icon_overrides.txt`.
 

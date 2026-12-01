@@ -42,9 +42,18 @@ impl Spot {
     if row.kind != RKind::App || row.path.is_empty() {
       return;
     }
+    self.start_icon_edit_for(row.path, row.title);
+  }
+
+  /// Opens the icon picker for the app at `path` (named `name`), whichever row is selected.
+  pub(super) fn start_icon_edit_for(&mut self, path: String, name: String) {
+    if self.icon_edit.is_some() {
+      return;
+    }
+    self.menu = None;
     self.icon_edit = Some(IconEdit {
-      path: row.path,
-      name: row.title,
+      path,
+      name,
       prev_mode: self.mode,
       prev_query: self.query.clone(),
     });

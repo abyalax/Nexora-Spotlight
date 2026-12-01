@@ -312,6 +312,7 @@ pub(super) fn create(comp: &Compositor, mode: Mode) -> windows_core::Result<Box<
     morphing: false,
     ftype: None,
     icon_edit: None,
+    menu: None,
   });
   s.set_region(idle);
   Ok(s)

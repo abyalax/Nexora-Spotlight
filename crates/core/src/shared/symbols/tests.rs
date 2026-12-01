@@ -61,7 +61,7 @@ fn menu_symbols_draw_and_command_map() {
 fn media_symbols_have_expected_shape() {
   let n = 64;
   let play = render(Sym::Play, n, [255, 255, 255]);
-  assert!(alpha(&play, n, 28, 32) > 200, "badan segitiga terisi");
+  assert!(alpha(&play, n, 28, 32) > 200, "the triangle body is filled");
   assert_eq!(alpha(&play, n, 56, 6), 0, "top-right corner is empty");
   let pause = render(Sym::Pause, n, [255, 255, 255]);
   assert!(alpha(&pause, n, 22, 32) > 200 && alpha(&pause, n, 42, 32) > 200);

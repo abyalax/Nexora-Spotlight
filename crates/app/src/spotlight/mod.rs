@@ -41,6 +41,7 @@ mod grid;
 mod helpers;
 mod iconpick;
 mod lifecycle;
+mod menu;
 mod procs;
 mod rowlist;
 mod rows_data;
@@ -67,17 +68,17 @@ const COLS: usize = 5;
 const RAW_PREFIX: &str = "img:";
 const FTYPES: [(&str, &[&str]); 4] = [
   (
-    "Gambar",
+    "Images",
     &["png", "jpg", "jpeg", "gif", "webp", "heic", "bmp", "svg", "tif", "tiff"],
   ),
   ("Video", &["mp4", "mov", "mkv", "avi", "webm", "wmv", "m4v"]),
   (
-    "Dokumen",
+    "Documents",
     &[
       "pdf", "doc", "docx", "txt", "md", "rtf", "odt", "xls", "xlsx", "csv", "ppt", "pptx",
     ],
   ),
-  ("Musik", &["mp3", "wav", "flac", "m4a", "aac", "ogg", "wma"]),
+  ("Music", &["mp3", "wav", "flac", "m4a", "aac", "ogg", "wma"]),
 ];
 
 fn of_type(path: &str, t: Option<usize>) -> bool {
@@ -139,6 +140,10 @@ enum HitKind {
   MoreItem,
   CopyRow(usize),
   FType(usize),
+  /// Entry of the right-click menu.
+  Menu(usize),
+  /// Background of the right-click menu: swallows clicks so they do not reach the rows underneath.
+  MenuBg,
 }
 
 pub(super) enum Run {
@@ -146,6 +151,34 @@ pub(super) enum Run {
   Open(String),
   Action(&'static str),
   Copy(String),
+  /// Run the program elevated (right-click menu).
+  Admin(String),
+  /// Show the file in Explorer (right-click menu).
+  Reveal(String),
+  /// Pick an image, add it to the icon pack in AppData and use it for this app (right-click menu).
+  AddIcon(String),
+}
+
+/// What an entry of the right-click menu does.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum MenuAct {
+  Admin,
+  Reveal,
+  ChangeIcon,
+  AddIcon,
+}
+
+/// The right-click menu. It remembers the app or file it was opened on (not a row number), so a late file-search result
+/// that reshuffles the list does not point it at another row.
+#[derive(Clone)]
+struct CtxMenu {
+  /// Where the pointer was, in window coordinates.
+  x: f32,
+  y: f32,
+  path: String,
+  name: String,
+  items: Vec<MenuAct>,
+  sel: Option<usize>,
 }
 
 #[allow(dead_code)]
@@ -199,6 +232,7 @@ struct Spot {
   morphing: bool,
   ftype: Option<usize>,
   icon_edit: Option<IconEdit>,
+  menu: Option<CtxMenu>,
 }
 
 #[derive(Clone, Copy)]

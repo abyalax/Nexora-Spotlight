@@ -70,27 +70,25 @@ fn shell_open(file: &str, params: Option<&str>) -> bool {
   ok
 }
 
-/// True for `shell:` monikers (Store apps): they have no program file to elevate or to show in Explorer.
-pub fn is_moniker(path: &str) -> bool {
-  path.trim_start().to_ascii_lowercase().starts_with("shell:")
-}
-
 fn shell_verb(verb: &str, file: &str, params: Option<&str>) -> bool {
-  let (verb, file) = (HSTRING::from(verb), HSTRING::from(file));
+  let verb = HSTRING::from(verb);
+  let file_h = HSTRING::from(file);
   let r = unsafe {
     match params {
-      Some(p) => ShellExecuteW(None, &verb, &file, &HSTRING::from(p), None, SW_SHOWNORMAL),
-      None => ShellExecuteW(None, &verb, &file, None, None, SW_SHOWNORMAL),
+      Some(p) => ShellExecuteW(None, &verb, &file_h, &HSTRING::from(p), None, SW_SHOWNORMAL),
+      None => ShellExecuteW(None, &verb, &file_h, None, None, SW_SHOWNORMAL),
     }
   };
   let ok = (r.0 as isize) > 32;
   if !ok {
-    crate::log::line(
-      "launch",
-      &format!("ShellExecute {verb} failed ({}) for {file}", r.0 as isize),
-    );
+    crate::log::line("launch", &format!("ShellExecute {verb} failed ({}) for {file}", r.0 as isize));
   }
   ok
+}
+
+/// True for `shell:` monikers (Store apps): they have no program file to elevate or to show in Explorer.
+pub fn is_moniker(path: &str) -> bool {
+  path.trim_start().to_ascii_lowercase().starts_with("shell:")
 }
 
 /// Starts `path` elevated (the UAC prompt appears) through the `runas` verb. Store apps are ignored.
@@ -102,22 +100,6 @@ pub fn open_as_admin(path: &str) {
   crate::log::line("launch", &format!("run as admin {target}"));
   off_thread(move || {
     shell_verb("runas", &target, None);
-  });
-}
-
-/// Shows `path` in Explorer with the file selected. A shortcut is followed to the program it starts, and when that
-/// program cannot be found the shortcut itself is shown. Store apps are ignored.
-pub fn reveal(path: &str) {
-  let target = target_of(path);
-  if is_moniker(&target) {
-    return;
-  }
-  off_thread(move || {
-    let real = crate::pick::resolve_shortcut(&target)
-      .filter(|t| !is_moniker(t) && std::path::Path::new(t).exists())
-      .unwrap_or(target);
-    crate::log::line("launch", &format!("reveal {real}"));
-    shell_verb("open", "explorer.exe", Some(&format!("/select,\"{real}\"")));
   });
 }
 
@@ -154,6 +136,46 @@ pub fn run(file: &str, params: &str) {
       windows::Win32::UI::WindowsAndMessaging::SW_HIDE,
     );
   });
+}
+
+/// Runs `path` elevated (UAC prompt). Shortcuts are passed as they are so their arguments and working folder are kept;
+/// when Windows refuses the shortcut, the program it points to is tried instead.
+pub fn run_as_admin(path: &str) {
+  let target = target_of(path);
+  crate::log::line("launch", &format!("run as administrator {target}"));
+  off_thread(move || {
+    if is_url(&target) || is_store_app(&target) {
+      return;
+    }
+    if shell_verb("runas", &target, None) {
+      return;
+    }
+    let program = crate::pick::resolve_shortcut(&target);
+    if let Some(exe) = program.filter(|t| t != &target && std::path::Path::new(t).is_file()) {
+      shell_verb("runas", &exe, None);
+    }
+  });
+}
+
+/// Opens Explorer with `path` selected. A shortcut shows the program it points to, like the Start menu does.
+pub fn reveal(path: &str) {
+  let target = target_of(path);
+  crate::log::line("launch", &format!("open file location {target}"));
+  off_thread(move || {
+    if is_url(&target) || is_store_app(&target) {
+      return;
+    }
+    let shown = crate::pick::resolve_shortcut(&target)
+      .filter(|t| std::path::Path::new(t).exists())
+      .unwrap_or(target);
+    let arg = format!("/select,\"{}\"", shown.replace('/', "\\"));
+    shell_open("explorer.exe", Some(&arg));
+  });
+}
+
+/// `shell:AppsFolder\..` monikers (Store apps) have no file on disk, so they can not be elevated or revealed.
+pub fn is_store_app(target: &str) -> bool {
+  target.trim_start().to_ascii_lowercase().starts_with("shell:")
 }
 
 fn system_tool(file: &str) -> String {
