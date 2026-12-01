@@ -91,11 +91,41 @@ pub fn is_moniker(path: &str) -> bool {
   path.trim_start().to_ascii_lowercase().starts_with("shell:")
 }
 
-/// Starts `path` elevated (the UAC prompt appears) through the `runas` verb. Store apps are ignored.
+/// Package family name of a Store app moniker (`shell:AppsFolder\<family>!<app id>`).
+pub fn package_family(moniker: &str) -> Option<&str> {
+  let rest = moniker.trim_start().get("shell:".len()..)?;
+  let rest = rest.strip_prefix("AppsFolder\\").or_else(|| rest.strip_prefix("appsfolder\\"))?;
+  let family = rest.split('!').next()?;
+  (!family.is_empty() && rest.contains('!')).then_some(family)
+}
+
+/// Execution alias of a Store app, e.g. `wt.exe` of Windows Terminal. Windows lists them per package under
+/// `%LOCALAPPDATA%\Microsoft\WindowsApps\<family>`, and a program started from there can be elevated.
+fn store_alias(moniker: &str) -> Option<std::path::PathBuf> {
+  let family = package_family(moniker)?;
+  let dir = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
+    .join("Microsoft")
+    .join("WindowsApps")
+    .join(family);
+  let mut exes: Vec<std::path::PathBuf> = std::fs::read_dir(dir)
+    .ok()?
+    .flatten()
+    .map(|e| e.path())
+    .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe")))
+    .collect();
+  exes.sort();
+  exes.into_iter().next()
+}
+
+/// Starts `path` elevated (the UAC prompt appears) through the `runas` verb. A Store app is elevated through its
+/// execution alias (Windows Terminal, PowerShell, Notepad ...); one without an alias is tried as-is.
 pub fn open_as_admin(path: &str) {
-  let target = target_of(path);
+  let mut target = target_of(path);
   if is_moniker(&target) {
-    return;
+    match store_alias(&target) {
+      Some(alias) => target = alias.to_string_lossy().to_string(),
+      None => crate::log::line("launch", &format!("no execution alias for {target}, trying runas directly")),
+    }
   }
   crate::log::line("launch", &format!("run as admin {target}"));
   off_thread(move || {
@@ -106,6 +136,15 @@ pub fn open_as_admin(path: &str) {
 pub fn open(path: &str) {
   let target = target_of(path);
   crate::log::line("launch", &format!("open {target}"));
+  // `run:<file>|<params>` starts a program with arguments (system tools, special folders).
+  if let Some(spec) = target.strip_prefix("run:") {
+    let (file, params) = spec.split_once('|').unwrap_or((spec, ""));
+    let (file, params) = (file.to_string(), params.to_string());
+    off_thread(move || {
+      shell_open(&file, (!params.is_empty()).then_some(params.as_str()));
+    });
+    return;
+  }
   off_thread(move || {
     if is_url(&target) {
       // A configured browser gets the URL as its argument; otherwise (or when that fails) the default handler does.
@@ -193,7 +232,7 @@ fn system_tool(file: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-  use super::{is_moniker, is_url, system_tool, target_of};
+  use super::{is_moniker, is_url, package_family, system_tool, target_of};
 
   #[test]
   fn urls_keep_their_query_but_app_paths_lose_the_suffix() {
@@ -210,6 +249,16 @@ mod tests {
     assert!(is_moniker("shell:AppsFolder\\X!App"));
     assert!(is_moniker("  SHELL:AppsFolder\\X!App"));
     assert!(!is_moniker("C:\\a\\b.exe"));
+  }
+
+  #[test]
+  fn package_family_is_read_from_the_moniker() {
+    assert_eq!(
+      package_family("shell:AppsFolder\\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App"),
+      Some("Microsoft.WindowsTerminal_8wekyb3d8bbwe")
+    );
+    assert_eq!(package_family("C:\\a\\b.exe"), None);
+    assert_eq!(package_family("shell:AppsFolder\\NoAppId"), None);
   }
 
   #[test]

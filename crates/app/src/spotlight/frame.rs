@@ -57,7 +57,7 @@ impl Spot {
     );
     let label = match self.hover_mode {
       Some(m) => m.title().to_string(),
-      None => "Spotlight".to_string(),
+      None => "Quick Search".to_string(),
     };
     let mut avail = t.2 - 72.0 * d;
     if let Some(m) = self.hover_mode {
@@ -89,7 +89,7 @@ impl Spot {
       );
       avail -= kw + 12.0 * d;
     }
-    let (caret_w, caret_h) = ((2.0 * d).round().max(1.0), (21.0 * d * 1.3).round());
+    let (caret_w, caret_h) = ((1.0 * d).round().max(1.0), (21.0 * d * 1.3).round());
     self.text(
       content,
       &label,
@@ -220,7 +220,7 @@ impl Spot {
     let tx = 52.0 * d;
     let right_pad = 70.0 * d;
     let avail = (w - tx - right_pad).max(40.0 * d);
-    let (caret_w, caret_h) = ((2.0 * d).round().max(1.0), (px as f32 * 1.3).round());
+    let (caret_w, caret_h) = ((1.0 * d).round().max(1.0), (px as f32 * 1.3).round());
     if self.query.is_empty() {
       let title = self.placeholder();
       self.text(
@@ -235,6 +235,59 @@ impl Spot {
         crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 0.5 },
       );
       self.caret(&body, tx, cy, caret_h, caret_w, fg);
+    } else if self.edit_in_middle() {
+      // Caret inside the text or a selection: the part before the caret scrolls like the plain input, the part after
+      // it follows. The selection is highlighted while the whole text fits.
+      let full = self.query.clone();
+      let room = (avail - caret_w - 3.0 * d).max(8.0 * d);
+      let split = full
+        .char_indices()
+        .nth(self.edit.caret)
+        .map(|(i, _)| i)
+        .unwrap_or(full.len());
+      let (before, after) = full.split_at(split);
+      let (bq, bw) = self.fit_tail(before, px, 400, room);
+      if let Some((a, b)) = self.edit.range()
+        && bq.len() == before.len()
+        && self.text_w(&full, px, 400) <= room
+      {
+        let at = |c: usize| full.char_indices().nth(c).map(|(i, _)| i).unwrap_or(full.len());
+        let (xa, xb) = (self.text_w(&full[..at(a)], px, 400) - 2.0, self.text_w(&full[..at(b)], px, 400) - 2.0);
+        self.rect(
+          &body,
+          (tx + xa, cy - caret_h / 2.0, (xb - xa).max(1.0), caret_h),
+          3.0 * d,
+          Color {
+            A: 80,
+            R: fg[0],
+            G: fg[1],
+            B: fg[2],
+          },
+        );
+      }
+      self.text(
+        &body,
+        bq,
+        crate::spotlight::canvas::TextPosition {
+          x: tx,
+          cy,
+          max_w: bw + 4.0,
+        },
+        crate::spotlight::canvas::TextStyle { px, weight: 400 },
+        crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 1.0 },
+      );
+      self.text(
+        &body,
+        after,
+        crate::spotlight::canvas::TextPosition {
+          x: tx + bw - 2.0 + caret_w,
+          cy,
+          max_w: (room - bw).max(8.0 * d),
+        },
+        crate::spotlight::canvas::TextStyle { px, weight: 400 },
+        crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 1.0 },
+      );
+      self.caret(&body, tx + bw - 2.0, cy, caret_h, caret_w, fg);
     } else {
       // The input is pushed left by however much it overflows, so the end of what is being typed (and the caret)
       // always stays in view instead of being cut off by the right edge.

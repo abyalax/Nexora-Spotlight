@@ -10,7 +10,7 @@ impl Spot {
       return Run::Nothing;
     };
     match r.kind {
-      RKind::App | RKind::Web | RKind::File => Run::Open(r.path),
+      RKind::App | RKind::Web | RKind::File | RKind::System => Run::Open(r.path),
       RKind::Calc | RKind::Icon | RKind::IconReset => Run::Nothing,
       RKind::Action(i) => Run::Action(ACTIONS[i].id),
       RKind::Clip => Run::Copy(r.path),
@@ -120,6 +120,10 @@ pub fn perform(r: Run) {
     Run::Reveal(p) => launch::reveal(&p),
     Run::AddIcon(p) => crate::iconedit::add_to_pack(&p),
   }
+}
+
+pub fn shift_down() -> bool {
+  unsafe { (GetKeyState(VK_SHIFT.0 as i32) as u16 & 0x8000) != 0 }
 }
 
 pub fn ctrl_down() -> bool {

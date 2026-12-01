@@ -353,7 +353,7 @@ mod style_tests {
 
   fn solid(n: u32, rgb: [u8; 3]) -> Vec<u8> {
     let mut v = vec![0u8; (n * n * 4) as usize];
-    for p in v.chunks_exact_mut(4) {
+    for p in v.as_chunks_mut::<4>().0 {
       p.copy_from_slice(&[rgb[2], rgb[1], rgb[0], 255]);
     }
     v
@@ -380,7 +380,7 @@ mod style_tests {
     assert!(p[0] > p[2] && p[0] > p[1], "biru dominan: {p:?}");
     let pink = style_icon(&src, IconStyle::Tinted, 2);
     let lum = |b: &[u8]| {
-      b.chunks_exact(4)
+      b.as_chunks::<4>().0.iter()
         .map(|p| p[0] as u32 + p[1] as u32 + p[2] as u32)
         .sum::<u32>()
     };
@@ -443,7 +443,7 @@ mod tests {
     assert!(p[mid + 2] > 200 && p[mid] < 60);
     let pl = ((48 * n + 14) * 4) as usize;
     assert!(p[pl + 3] > 240 && p[pl + 1] > 220);
-    for px in p.chunks_exact(4) {
+    for px in p.as_chunks::<4>().0 {
       assert!(px[0] <= px[3] && px[1] <= px[3] && px[2] <= px[3]);
     }
   }
@@ -469,7 +469,7 @@ mod tests {
     assert!(p[mid] > 200 && p[mid + 3] == 255, "the centre point is bright");
     let body = ((20 * n + 64) * 4) as usize;
     assert!(p[body + 1] > 200 && p[body + 3] > 240);
-    for px in p.chunks_exact(4) {
+    for px in p.as_chunks::<4>().0 {
       assert!(px[0] <= px[3] && px[1] <= px[3] && px[2] <= px[3]);
     }
   }
@@ -486,7 +486,7 @@ mod tests {
     let (p, n) = pad_square(&tall, 2, 4);
     assert_eq!(n, 4);
     assert_eq!(p[3], 0, "left column is transparent padding");
-    assert_eq!(p[(1 * 4) + 3], 255, "the bitmap starts on the second column");
+    assert_eq!(p[4], 255, "the bitmap starts on the second column");
     let sq = vec![7u8; 3 * 3 * 4];
     assert_eq!(pad_square(&sq, 3, 3), (sq, 3));
   }

@@ -32,9 +32,10 @@ impl Item {
     Item::ALL.into_iter().find(|i| *i as usize == id)
   }
 
-  /// Store apps have no program file, so these two do not apply to them.
+  /// Store apps have no program file to show in Explorer. Run as administrator still applies: it goes through the
+  /// app's execution alias (see `launch::open_as_admin`).
   fn needs_file(self) -> bool {
-    matches!(self, Item::RunAsAdmin | Item::OpenLocation)
+    matches!(self, Item::OpenLocation)
   }
 }
 

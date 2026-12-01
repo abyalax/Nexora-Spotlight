@@ -32,7 +32,7 @@ impl Mode {
 
   pub fn title(self) -> &'static str {
     match self {
-      Mode::Search => "Spotlight",
+      Mode::Search => "Quick Search",
       Mode::Apps => "Applications",
       Mode::Files => "Files",
       Mode::Actions => "Actions",

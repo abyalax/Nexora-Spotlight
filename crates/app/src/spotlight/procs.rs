@@ -75,7 +75,7 @@ pub unsafe extern "system" fn spot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LP
               }
               return;
             }
-            s.query.push(ch);
+            s.edit.insert(&mut s.query, ch.encode_utf8(&mut [0u8; 4]));
             s.query_changed();
           });
         }
@@ -87,6 +87,11 @@ pub unsafe extern "system" fn spot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LP
           if let Some(m) = Mode::from_digit((vk - 0x30) as u32) {
             with_spot(|s| s.set_mode(m));
           }
+          return LRESULT(0);
+        }
+        if ctrl_down() && matches!(vk, 0x41 | 0x43 | 0x56 | 0x58) {
+          // Ctrl+A / C / V / X act on the input line.
+          with_spot(|s| s.shortcut(vk));
           return LRESULT(0);
         }
         if vk == VK_ESCAPE.0 {
@@ -102,6 +107,7 @@ pub unsafe extern "system" fn spot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LP
                 s.end_icon_edit();
               } else {
                 s.query.clear();
+                s.edit = LineEdit::default();
                 s.rebuild_rows();
                 s.render();
               }
@@ -113,6 +119,7 @@ pub unsafe extern "system" fn spot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LP
             }
             if !s.query.is_empty() {
               s.query.clear();
+              s.edit = LineEdit::default();
               s.files.clear();
               s.rebuild_rows();
               s.render();
@@ -136,8 +143,29 @@ pub unsafe extern "system" fn spot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LP
               s.render();
               return;
             }
-            s.query.pop();
+            s.edit.backspace(&mut s.query, ctrl_down());
             s.query_changed();
+          });
+        } else if vk == VK_DELETE.0 {
+          with_spot(|s| {
+            if s.editing.is_some() {
+              return;
+            }
+            s.edit.delete(&mut s.query, ctrl_down());
+            s.query_changed();
+          });
+        } else if vk == VK_HOME.0 || vk == VK_END.0 {
+          with_spot(|s| {
+            if s.editing.is_some() {
+              return;
+            }
+            s.edit.clamp(&s.query);
+            if vk == VK_HOME.0 {
+              s.edit.home(shift_down());
+            } else {
+              s.edit.end(&s.query, shift_down());
+            }
+            s.render();
           });
         } else if vk == VK_F2.0 {
           with_spot(|s| {
@@ -164,7 +192,18 @@ pub unsafe extern "system" fn spot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LP
               }
               return;
             }
-            if (dx != 0 && s.mode != Mode::Apps) || s.editing.is_some() {
+            if s.editing.is_some() {
+              return;
+            }
+            // Left / Right move the caret, except in the app grid while nothing is typed.
+            if dx != 0 && !(s.mode == Mode::Apps && s.query.is_empty()) {
+              s.edit.clamp(&s.query);
+              if dx < 0 {
+                s.edit.left(&s.query, shift_down(), ctrl_down());
+              } else {
+                s.edit.right(&s.query, shift_down(), ctrl_down());
+              }
+              s.render();
               return;
             }
             s.move_sel(dx, dy);

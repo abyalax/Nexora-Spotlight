@@ -59,6 +59,7 @@ impl Spot {
     });
     self.mode = Mode::Search;
     self.query.clear();
+    self.edit = LineEdit::default();
     self.filter = None;
     self.files.clear();
     self.more_open = false;
@@ -82,6 +83,7 @@ impl Spot {
     };
     self.mode = ie.prev_mode;
     self.query = ie.prev_query;
+    self.edit = LineEdit::at_end(&self.query);
     self.files.clear();
     if matches!(self.mode, Mode::Search | Mode::Files) {
       self.request_files();

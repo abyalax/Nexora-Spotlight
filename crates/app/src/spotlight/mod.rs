@@ -1,8 +1,10 @@
 use crate::popup::Popup;
 use crate::{motion, paths, prefs};
 use spotlight_core::appcat::{self, Cat};
+use spotlight_core::input::LineEdit;
 use spotlight_core::launchpad::quick_ipc::Command;
 use spotlight_core::search;
+use spotlight_core::system_items;
 use spotlight_core::spotlight::{self as model, ACTIONS, Mode};
 use spotlight_core::symbols::{self, Sym};
 use spotlight_platform::apps::{self, App};
@@ -25,7 +27,8 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
   GetKeyState, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, RegisterHotKey, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
-  UnregisterHotKey, VK_BACK, VK_CONTROL, VK_DOWN, VK_ESCAPE, VK_F2, VK_LEFT, VK_RETURN, VK_RIGHT, VK_TAB, VK_UP,
+  UnregisterHotKey, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE, VK_F2, VK_HOME, VK_LEFT, VK_RETURN,
+  VK_RIGHT, VK_SHIFT, VK_TAB, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::w;
@@ -45,8 +48,9 @@ mod menu;
 mod procs;
 mod rowlist;
 mod rows_data;
+mod typing;
 
-pub use self::actions::{clip_time, ctrl_down, perform};
+pub use self::actions::{clip_time, ctrl_down, perform, shift_down};
 pub use self::helpers::{
   action_glyph, action_title, app_shortcut_stem, exclude_file, hit, quick_file, recolor, spring, tail_chars, union,
   url_encode,
@@ -108,6 +112,8 @@ enum RKind {
   Icon,
   /// "Automatic icon" row of the icon picker.
   IconReset,
+  /// A Windows Settings page, system tool or special folder (see `system_items`).
+  System,
 }
 
 /// The app whose icon is being picked (F2 / right click) and where to return afterwards.
@@ -192,6 +198,8 @@ struct Spot {
   origin: (i32, i32),
   mode: Mode,
   query: String,
+  /// Caret and selection of `query`.
+  edit: LineEdit,
   rows: Vec<Row>,
   sel: usize,
   scroll: usize,

@@ -127,6 +127,7 @@ impl Spot {
   pub(super) fn reset_state(&mut self, mode: Mode) {
     self.mode = mode;
     self.query.clear();
+    self.edit = LineEdit::default();
     self.sel = 0;
     self.scroll = 0;
     self.cat = None;

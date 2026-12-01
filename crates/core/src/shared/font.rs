@@ -159,7 +159,7 @@ mod tests {
     // Regression: a canvas that was not `SUPERSAMPLE` times larger left the right two thirds empty.
     let big = canvas(6 * SUPERSAMPLE, 2 * SUPERSAMPLE, |_, _| 255);
     let out = downsample_alpha(&big, 6, 2).unwrap();
-    assert!(out.chunks_exact(4).all(|p| p == [255; 4]));
+    assert!(out.as_chunks::<4>().0.iter().all(|p| *p == [255; 4]));
   }
 
   #[test]

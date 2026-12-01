@@ -7,5 +7,5 @@ pub mod settings;
 pub mod shared;
 
 // Short paths used by the app and platform crates.
-pub use launchpad::{categories as appcat, search, spotlight};
+pub use launchpad::{categories as appcat, input, search, spotlight, system_items};
 pub use shared::{iconmap, iconplate, symbols};

@@ -272,6 +272,7 @@ pub(super) fn create(comp: &Compositor, mode: Mode) -> windows_core::Result<Box<
     origin,
     mode: Mode::Search,
     query: String::new(),
+    edit: LineEdit::default(),
     rows: vec![],
     sel: 0,
     scroll: 0,

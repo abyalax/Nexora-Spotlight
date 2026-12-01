@@ -52,7 +52,7 @@ fn menu_symbols_draw_and_command_map() {
     Sym::ArrowUp,
   ] {
     let b = render(s, 40, [255, 255, 255]);
-    let filled = b.chunks_exact(4).filter(|p| p[3] > 128).count();
+    let filled = b.as_chunks::<4>().0.iter().filter(|p| p[3] > 128).count();
     assert!(filled > 40 && filled < 40 * 40 * 3 / 4, "{s:?} terisi {filled}");
   }
 }
@@ -85,7 +85,7 @@ fn crop_ink_finds_the_ink_box() {
   }
   let (c, cw, ch) = crop_ink(&b, w, h).unwrap();
   assert_eq!((cw, ch), (5, 3));
-  assert!(c.chunks_exact(4).all(|p| p[3] == 255));
+  assert!(c.as_chunks::<4>().0.iter().all(|p| p[3] == 255));
   assert!(crop_ink(&[0u8; 16], 2, 2).is_none());
 }
 
@@ -117,8 +117,8 @@ fn wifi_has_dot_and_arcs() {
 fn control_and_stage_draw_and_premultiply() {
   for s in [Sym::Control, Sym::Stage] {
     let b = render(s, 48, [200, 100, 50]);
-    assert!(b.chunks_exact(4).any(|p| p[3] > 200));
-    for p in b.chunks_exact(4) {
+    assert!(b.as_chunks::<4>().0.iter().any(|p| p[3] > 200));
+    for p in b.as_chunks::<4>().0 {
       assert!(p[0] <= p[3] && p[1] <= p[3] && p[2] <= p[3]);
     }
   }

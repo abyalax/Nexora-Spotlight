@@ -180,6 +180,20 @@ pub fn search_in(
   limit: usize,
   max_visited: usize,
 ) -> Vec<Hit> {
+  search_in_cancellable(roots, query, rules, budget, limit, max_visited, &|| false)
+}
+
+/// Same as [`search_in`], but stops as soon as `cancelled()` returns true. Typing another character cancels the walk
+/// of the previous query, so stale searches never keep the disk and CPU busy.
+pub fn search_in_cancellable(
+  roots: &[PathBuf],
+  query: &str,
+  rules: &ExcludeRules,
+  budget: Duration,
+  limit: usize,
+  max_visited: usize,
+  cancelled: &dyn Fn() -> bool,
+) -> Vec<Hit> {
   let words: Vec<String> = query.split_whitespace().map(|w| w.to_lowercase()).collect();
   if words.is_empty() {
     return vec![];
@@ -190,7 +204,7 @@ pub fn search_in(
   let mut visited = 0usize;
   let mut queue: std::collections::VecDeque<PathBuf> = roots.iter().cloned().collect();
   while let Some(dir) = queue.pop_front() {
-    if start.elapsed() > budget || visited > max_visited || found.len() >= limit * 6 {
+    if start.elapsed() > budget || visited > max_visited || found.len() >= limit * 6 || cancelled() {
       break;
     }
     let Ok(rd) = std::fs::read_dir(&dir) else {
@@ -208,6 +222,9 @@ pub fn search_in(
         queue.push_back(e.path());
       }
       if matches(&words, &name) && (is_dir || !rules.is_file_excluded(&name)) {
+        if cancelled() {
+          return vec![];
+        }
         let path = e.path().to_string_lossy().to_string();
         if seen.insert(path.to_lowercase()) {
           found.push(Hit { name, path, is_dir });
@@ -225,7 +242,11 @@ pub fn search_in(
 }
 
 pub fn search(query: &str, rules: &ExcludeRules) -> Vec<Hit> {
-  search_in(&roots(), query, rules, Duration::from_millis(1500), 20, 400_000)
+  search_cancellable(query, rules, &|| false)
+}
+
+pub fn search_cancellable(query: &str, rules: &ExcludeRules, cancelled: &dyn Fn() -> bool) -> Vec<Hit> {
+  search_in_cancellable(&roots(), query, rules, Duration::from_millis(1200), 20, 400_000, cancelled)
 }
 
 #[cfg(test)]

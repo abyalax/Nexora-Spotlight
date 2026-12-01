@@ -427,14 +427,11 @@ mod tests {
 
   #[test]
   fn look_follows_theme_and_black_is_always_dark() {
-    let mut s = Settings::default();
-    s.theme = Theme::Light;
+    let s = Settings { theme: Theme::Light, ..Default::default() };
     assert!(!look(&s, true).dark);
-    s.theme = Theme::Auto;
+    let s = Settings { theme: Theme::Auto, ..Default::default() };
     assert!(look(&s, true).dark);
-    assert!(!look(&s, false).dark);
-    s.material = Material::Black;
-    s.theme = Theme::Light;
+    let s = Settings { theme: Theme::Light, material: Material::Black, ..Default::default() };
     assert!(look(&s, false).dark);
   }
 

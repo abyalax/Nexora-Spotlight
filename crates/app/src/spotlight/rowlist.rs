@@ -168,6 +168,34 @@ impl Spot {
             },
           );
         }
+        RKind::System => {
+          let g = system_items::ITEMS
+            .iter()
+            .find(|i| i.target == row.path)
+            .map(|i| i.glyph)
+            .unwrap_or("\u{E713}");
+          self.rect(
+            area,
+            (icx - ic / 2.0, icy - ic / 2.0, ic, ic),
+            8.0 * d,
+            Color {
+              A: 255,
+              R: 88,
+              G: 96,
+              B: 110,
+            },
+          );
+          self.glyph(
+            area,
+            g,
+            crate::spotlight::canvas::CenteredPosition { cx: icx, cy: icy },
+            17.0 * d,
+            crate::spotlight::canvas::ColorOpacity {
+              rgb: [255, 255, 255],
+              op: 1.0,
+            },
+          );
+        }
         RKind::Action(_) => {
           let (g, col) = action_glyph(&row.path);
           self.rect(
@@ -266,7 +294,7 @@ impl Spot {
         };
         let cpx = (12.0 * d).round() as i32;
         // While editing, the chip is a real input: the text is followed by the blinking caret, not a typed "|".
-        let caret_w = (1.5 * d).round().max(1.0);
+        let caret_w = (1.0 * d).round().max(1.0);
         let text_w = if label.is_empty() { 0.0 } else { self.text_w(&label, cpx, 500) };
         let cw = text_w + 18.0 * d + if editing { caret_w + 3.0 * d } else { 0.0 };
         let r: Rect = (w - cw - 24.0 * d, icy - 11.0 * d, cw, 22.0 * d);
@@ -293,7 +321,7 @@ impl Spot {
           crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 0.75 },
         );
         if editing {
-          self.caret(area, r.0 + 9.0 * d + text_w, icy, (cpx as f32 * 1.3).round(), caret_w, fg);
+          self.caret(area, r.0 + 9.0 * d + text_w - 2.0 * d, icy, (cpx as f32 * 1.3).round(), caret_w, fg);
         }
       }
       if matches!(row.kind, RKind::Clip) {

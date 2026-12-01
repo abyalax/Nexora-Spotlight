@@ -2,6 +2,11 @@ use super::*;
 use super::{action_title, app_shortcut_stem, clip_time, exclude_file, url_encode};
 use std::collections::HashSet;
 
+/// Generation of the newest file search; older searches see they are stale and stop.
+static LATEST_FILES_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// Pause in typing before a file search starts.
+const FILE_DEBOUNCE_MS: u64 = 140;
+
 impl Spot {
   /// App suggestions: paths listed in the optional `pins.txt` and `recents.txt` of the config dir (one per line), then the
   /// rest A-Z.
@@ -58,6 +63,26 @@ impl Spot {
             path: String::new(),
           });
         }
+        // System destinations (Settings pages, Recycle Bin ...). A strong match goes above the apps.
+        let (sys, sys_top) = if f.is_none() {
+          system_items::rank(&q, 3)
+        } else {
+          (vec![], 0)
+        };
+        let push_sys = |rows: &mut Vec<Row>| {
+          for &i in &sys {
+            let it = &system_items::ITEMS[i];
+            rows.push(Row {
+              kind: RKind::System,
+              title: it.title.to_string(),
+              sub: "System".to_string(),
+              path: it.target.to_string(),
+            });
+          }
+        };
+        if sys_top >= 800 {
+          push_sys(&mut self.rows);
+        }
         // The same app or file is never suggested twice, however many shortcuts or searches turn it up.
         let app_names: HashSet<String> = self.names.iter().map(|n| n.to_lowercase()).collect();
         if f.is_none() || f == Some(Filter::Apps) {
@@ -76,6 +101,9 @@ impl Spot {
               path: self.apps[i].path.clone(),
             });
           }
+        }
+        if sys_top < 800 {
+          push_sys(&mut self.rows);
         }
         if f.is_none() || f == Some(Filter::Files) {
           let mut seen: HashSet<String> = HashSet::new();
@@ -220,7 +248,8 @@ impl Spot {
 
   pub(super) fn request_files(&mut self) {
     let q = self.query.trim().to_string();
-    self.files_gen += 1;
+    // The counter is process-wide, so a search of a previous panel session can never look current.
+    self.files_gen = LATEST_FILES_GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
     if q.chars().count() < 2 {
       self.files.clear();
       return;
@@ -230,8 +259,18 @@ impl Spot {
       .with(|c| c.borrow().as_ref().map(|c| c.hwnd.0 as isize))
       .unwrap_or(0);
     std::thread::spawn(move || {
+      use std::sync::atomic::Ordering::Relaxed;
+      // Debounce: wait for the typing to pause. A newer keystroke bumps the latest generation and this one quits.
+      std::thread::sleep(std::time::Duration::from_millis(FILE_DEBOUNCE_MS));
+      let stale = || LATEST_FILES_GEN.load(Relaxed) != r#gen;
+      if stale() {
+        return;
+      }
       let rules = filesearch::ExcludeRules::load_or_seed(&exclude_file());
-      let hits = filesearch::search(&q, &rules);
+      let hits = filesearch::search_cancellable(&q, &rules, &stale);
+      if stale() {
+        return;
+      }
       {
         let mut g = shared.lock().unwrap();
         if r#gen >= g.0 {

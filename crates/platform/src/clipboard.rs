@@ -175,6 +175,14 @@ pub fn shutdown() {
   }
 }
 
+/// Current clipboard text, for Ctrl+V in the input line.
+pub fn paste_text() -> Option<String> {
+  unsafe {
+    let hwnd = HWND(HWND_LISTENER.load(Ordering::Relaxed) as *mut _);
+    read_text(hwnd)
+  }
+}
+
 pub fn copy_text(text: &str) -> bool {
   unsafe {
     let hwnd = HWND(HWND_LISTENER.load(Ordering::Relaxed) as *mut _);
