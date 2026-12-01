@@ -113,8 +113,12 @@ pub fn search(query: &str, limit: usize) -> Vec<(String, String)> {
       })
       .collect();
     hits.sort_by(|a, b| {
-      (!a.1, a.0.rank, a.0.name.len(), a.0.name.to_lowercase())
-        .cmp(&(!b.1, b.0.rank, b.0.name.len(), b.0.name.to_lowercase()))
+      (!a.1, a.0.rank, a.0.name.len(), a.0.name.to_lowercase()).cmp(&(
+        !b.1,
+        b.0.rank,
+        b.0.name.len(),
+        b.0.name.to_lowercase(),
+      ))
     });
     hits
       .into_iter()

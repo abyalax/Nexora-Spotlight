@@ -15,7 +15,7 @@ pub fn list(n: usize) -> Vec<(String, String)> {
     .filter(|e| e.path().extension().is_some_and(|x| x.eq_ignore_ascii_case("lnk")))
     .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
     .collect();
-  links.sort_by(|a, b| b.0.cmp(&a.0));
+  links.sort_by_key(|a| std::cmp::Reverse(a.0));
   let mut out: Vec<(String, String)> = Vec::new();
   for (_, l) in links {
     if out.len() >= n {

@@ -45,7 +45,16 @@ impl Spot {
       let _ = content.SetOffset(Vector3 { X: 0.0, Y: 0.0, Z: 0.0 });
     }
     let cy = g.h / 2.0;
-    self.sym(content, Sym::Search, t.0 + 28.0 * d, cy, 21.0 * d, fg, 0.75);
+    self.sym(
+      content,
+      Sym::Search,
+      crate::spotlight::canvas::CenteredPosition {
+        cx: t.0 + 28.0 * d,
+        cy,
+      },
+      21.0 * d,
+      crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 0.75 },
+    );
     let label = match self.hover_mode {
       Some(m) => m.title().to_string(),
       None => "Spotlight".to_string(),
@@ -67,20 +76,33 @@ impl Spot {
           B: fg[2],
         },
       );
-      self.text(content, &key, r.0 + 7.0 * d, cy, kpx, 500, fg, 0.65, kw);
+      self.text(
+        content,
+        &key,
+        crate::spotlight::canvas::TextPosition {
+          x: r.0 + 7.0 * d,
+          cy,
+          max_w: kw,
+        },
+        crate::spotlight::canvas::TextStyle { px: kpx, weight: 500 },
+        crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 0.65 },
+      );
       avail -= kw + 12.0 * d;
     }
     let (caret_w, caret_h) = ((2.0 * d).round().max(1.0), (21.0 * d * 1.3).round());
     self.text(
       content,
       &label,
-      t.0 + 52.0 * d + caret_w + 3.0 * d,
-      cy,
-      (16.0 * d).round() as i32,
-      400,
-      fg,
-      0.5,
-      avail,
+      crate::spotlight::canvas::TextPosition {
+        x: t.0 + 52.0 * d + caret_w + 3.0 * d,
+        cy,
+        max_w: avail,
+      },
+      crate::spotlight::canvas::TextStyle {
+        px: (16.0 * d).round() as i32,
+        weight: 400,
+      },
+      crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 0.5 },
     );
     self.caret(content, t.0 + 52.0 * d, cy, caret_h, caret_w, fg);
 
@@ -116,7 +138,16 @@ impl Spot {
             },
           );
         }
-        self.mode_icon(&cv, m, r.0 + g.btn / 2.0, r.1 + g.btn / 2.0, 21.0 * d, fg, 0.9);
+        self.mode_icon(
+          &cv,
+          m,
+          crate::spotlight::canvas::CenteredPosition {
+            cx: r.0 + g.btn / 2.0,
+            cy: r.1 + g.btn / 2.0,
+          },
+          21.0 * d,
+          crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 0.9 },
+        );
         if self.buttons_intro {
           let center = Vector3 {
             X: r.0 + g.btn / 2.0,
@@ -178,7 +209,13 @@ impl Spot {
     let (w, ph) = (t.2, t.3);
 
     let cy = g.h / 2.0;
-    self.mode_icon(&body, self.mode, 28.0 * d, cy, 21.0 * d, fg, 0.8);
+    self.mode_icon(
+      &body,
+      self.mode,
+      crate::spotlight::canvas::CenteredPosition { cx: 28.0 * d, cy },
+      21.0 * d,
+      crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 0.8 },
+    );
     let px = (21.0 * d).round() as i32;
     let tx = 52.0 * d;
     let right_pad = 70.0 * d;
@@ -186,34 +223,57 @@ impl Spot {
     let (caret_w, caret_h) = ((2.0 * d).round().max(1.0), (px as f32 * 1.3).round());
     if self.query.is_empty() {
       let title = self.placeholder();
-      self.text(&body, &title, tx + caret_w + 3.0 * d, cy, px, 400, fg, 0.5, avail - caret_w - 3.0 * d);
+      self.text(
+        &body,
+        &title,
+        crate::spotlight::canvas::TextPosition {
+          x: tx + caret_w + 3.0 * d,
+          cy,
+          max_w: avail - caret_w - 3.0 * d,
+        },
+        crate::spotlight::canvas::TextStyle { px, weight: 400 },
+        crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 0.5 },
+      );
       self.caret(&body, tx, cy, caret_h, caret_w, fg);
     } else {
-      // The input is drawn in full inside a clipped lane and pushed left by however much it overflows, so the end of
-      // what is being typed (and the caret) always stays in view instead of being cut off by the right edge.
-      let q = super::tail_chars(&self.query, 400).to_string();
-      let tw = self.text_w(&q, px, 400);
-      let over = (tw + caret_w + 3.0 * d - avail).max(0.0);
-      if let Ok(lane) = self.comp.CreateContainerVisual() {
-        let _ = lane.SetOffset(Vector3 { X: tx, Y: 0.0, Z: 0.0 });
-        let _ = lane.SetSize(Vector2 { X: avail, Y: g.h });
-        if let Ok(c) = self.comp.CreateInsetClip() {
-          let _ = lane.SetClip(&c);
-        }
-        let _ = body.Children().and_then(|k| k.InsertAtTop(&lane));
-        self.text(&lane, &q, -over, cy, px, 400, fg, 1.0, tw + 64.0);
-        self.caret(&lane, tw - over + 1.0 * d, cy, caret_h, caret_w, fg);
-      }
+      // Only the tail of the input that fits is drawn, so the text scrolls left as it grows and the newest characters
+      // and the caret always stay in view.
+      let full = self.query.clone();
+      let room = (avail - caret_w - 3.0 * d).max(8.0 * d);
+      let (q, tw) = self.fit_tail(&full, px, 400, room);
+      let clipped = q.len() < full.len();
+      self.text(
+        &body,
+        q,
+        crate::spotlight::canvas::TextPosition {
+          x: tx,
+          cy,
+          max_w: tw + 4.0,
+        },
+        crate::spotlight::canvas::TextStyle { px, weight: 400 },
+        crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 1.0 },
+      );
+      self.caret(&body, tx + tw + 1.0 * d, cy, caret_h, caret_w, fg);
       let open = format!("\u{2014} {}", "Open");
       let hpx = (16.0 * d).round() as i32;
       let hw = self.text_w(&open, hpx, 400);
       if self.mode == Mode::Search
         && self.icon_edit.is_none()
         && !self.rows.is_empty()
-        && over <= 0.0
+        && !clipped
         && tw + caret_w + 8.0 * d + hw <= avail
       {
-        self.text(&body, &open, tx + tw + caret_w + 8.0 * d, cy, hpx, 400, fg, 0.42, 160.0 * d);
+        self.text(
+          &body,
+          &open,
+          crate::spotlight::canvas::TextPosition {
+            x: tx + tw + caret_w + 8.0 * d,
+            cy,
+            max_w: 160.0 * d,
+          },
+          crate::spotlight::canvas::TextStyle { px: hpx, weight: 400 },
+          crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 0.42 },
+        );
       }
     }
     let has_more = matches!(self.mode, Mode::Apps | Mode::Clipboard);
@@ -222,7 +282,17 @@ impl Spot {
         && matches!(row.kind, RKind::App | RKind::File | RKind::Icon)
         && let Some(s) = self.icon_surface(&row.path, (64.0 * d) as i32)
       {
-        self.sprite(&body, &s, w - 52.0 * d, cy - 16.0 * d, 32.0 * d, 32.0 * d, 1.0);
+        self.sprite(
+          &body,
+          &s,
+          crate::spotlight::canvas::SpriteRect {
+            x: w - 52.0 * d,
+            y: cy - 16.0 * d,
+            w: 32.0 * d,
+            h: 32.0 * d,
+          },
+          1.0,
+        );
       }
     } else if has_more {
       let r: Rect = (w - 46.0 * d, cy - 14.0 * d, 28.0 * d, 28.0 * d);
@@ -237,7 +307,16 @@ impl Spot {
           B: fg[2],
         },
       );
-      self.glyph(&body, "\u{E712}", r.0 + 14.0 * d, cy, 13.0 * d, fg, 0.85);
+      self.glyph(
+        &body,
+        "\u{E712}",
+        crate::spotlight::canvas::CenteredPosition {
+          cx: r.0 + 14.0 * d,
+          cy,
+        },
+        13.0 * d,
+        crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 0.85 },
+      );
       self.hits.push((r, HitKind::More));
     }
     if !(self.mode == Mode::Search && self.rows.is_empty()) {
@@ -289,13 +368,16 @@ impl Spot {
         self.text(
           &body,
           &label,
-          r.0 + 12.0 * d,
-          cy2,
-          cpx,
-          500,
-          fg,
-          if active { 1.0 } else { 0.78 },
-          cw,
+          crate::spotlight::canvas::TextPosition {
+            x: r.0 + 12.0 * d,
+            cy: cy2,
+            max_w: cw,
+          },
+          crate::spotlight::canvas::TextStyle { px: cpx, weight: 500 },
+          crate::spotlight::canvas::ColorOpacity {
+            rgb: fg,
+            op: if active { 1.0 } else { 0.78 },
+          },
         );
         self.hits.push((r, f));
         x += cw + 8.0 * d;
@@ -338,7 +420,17 @@ impl Spot {
         let _ = gp.set_radius(10.0 * d);
         self.circles.push(gp);
       }
-      self.text(&body, label, r.0 + 14.0 * d, r.1 + r.3 / 2.0, mpx, 500, fg, 0.95, mw);
+      self.text(
+        &body,
+        label,
+        crate::spotlight::canvas::TextPosition {
+          x: r.0 + 14.0 * d,
+          cy: r.1 + r.3 / 2.0,
+          max_w: mw,
+        },
+        crate::spotlight::canvas::TextStyle { px: mpx, weight: 500 },
+        crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 0.95 },
+      );
       self.hits.insert(hits0, (r, HitKind::MoreItem));
     }
 

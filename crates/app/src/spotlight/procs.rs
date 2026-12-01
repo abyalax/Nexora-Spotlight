@@ -349,24 +349,29 @@ pub unsafe extern "system" fn spot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LP
       }
       WM_RBUTTONUP => {
         let (x, y) = ((lp.0 as i16) as f32, ((lp.0 >> 16) as i16) as f32);
-        with_spot(|s| {
-          let row = s
-            .hits
-            .iter()
-            .find(|(r, k)| hit(*r, x, y) && matches!(k, HitKind::Row(_) | HitKind::Cell(_)))
-            .and_then(|(_, k)| match k {
-              HitKind::Row(i) | HitKind::Cell(i) => Some(*i),
-              _ => None,
-            });
-          if let Some(i) = row {
-            s.sel = i;
-            s.start_icon_edit();
+        // Only apps get a menu. The state is read first and released, because the menu runs its own message loop.
+        let target = with_spot(|s| {
+          if s.icon_edit.is_some() {
+            return None;
           }
-        });
+          let i = s.hits.iter().find_map(|(r, k)| match k {
+            HitKind::Row(i) | HitKind::Cell(i) if hit(*r, x, y) => Some(*i),
+            _ => None,
+          })?;
+          s.sel = i;
+          let row = s.rows.get(i)?;
+          (row.kind == RKind::App && !row.path.is_empty()).then(|| (row.path.clone(), row.title.clone()))
+        })
+        .flatten();
+        if let Some((path, name)) = target {
+          with_spot(|s| s.render());
+          super::ctxmenu::show(hwnd, &path, &name);
+        }
         LRESULT(0)
       }
       WM_ACTIVATE => {
-        if (wp.0 & 0xFFFF) == 0 {
+        // The right-click menu and the file dialog opened from it take focus; that must not close the panel.
+        if (wp.0 & 0xFFFF) == 0 && !super::ctxmenu::busy() {
           let _ = PostMessageW(Some(hwnd), WM_CLOSE_SPOT, WPARAM(0), LPARAM(0));
         }
         LRESULT(0)

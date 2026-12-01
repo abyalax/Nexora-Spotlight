@@ -9,7 +9,7 @@ impl Spot {
       if self.mode != Mode::Search {
         let msg = match self.mode {
           Mode::Clipboard => "Nothing copied in the last 8 hours.",
-          Mode::Actions => "Belum ada aksi. Otomatisasi akan hadir di sini.",
+          Mode::Actions => "No actions yet. Automation will appear here.",
           _ => "No results",
         };
         let hint = if self.mode == Mode::Files && self.query.trim().chars().count() < 2 {
@@ -20,13 +20,16 @@ impl Spot {
         self.text(
           area,
           hint,
-          26.0 * d,
-          top + row_h / 2.0,
-          (15.0 * d).round() as i32,
-          400,
-          fg,
-          0.6,
-          w - 40.0 * d,
+          crate::spotlight::canvas::TextPosition {
+            x: 26.0 * d,
+            cy: top + row_h / 2.0,
+            max_w: w - 40.0 * d,
+          },
+          crate::spotlight::canvas::TextStyle {
+            px: (15.0 * d).round() as i32,
+            weight: 400,
+          },
+          crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 0.6 },
         );
       }
       return;
@@ -42,13 +45,16 @@ impl Spot {
         self.text(
           area,
           title,
-          20.0 * d,
-          ry + 15.0 * d,
-          (13.0 * d).round() as i32,
-          600,
-          fg,
-          0.6,
-          w * 0.6,
+          crate::spotlight::canvas::TextPosition {
+            x: 20.0 * d,
+            cy: ry + 15.0 * d,
+            max_w: w * 0.6,
+          },
+          crate::spotlight::canvas::TextStyle {
+            px: (13.0 * d).round() as i32,
+            weight: 600,
+          },
+          crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 0.6 },
         );
         ry += 30.0 * d;
       }
@@ -88,7 +94,17 @@ impl Spot {
       match &row.kind {
         RKind::App | RKind::File | RKind::Icon => {
           if let Some(s) = self.icon_surface(&row.path, (ic * 2.0) as i32) {
-            self.sprite(area, &s, icx - ic / 2.0, icy - ic / 2.0, ic, ic, 1.0);
+            self.sprite(
+              area,
+              &s,
+              crate::spotlight::canvas::SpriteRect {
+                x: icx - ic / 2.0,
+                y: icy - ic / 2.0,
+                w: ic,
+                h: ic,
+              },
+              1.0,
+            );
           }
         }
         RKind::IconReset => {
@@ -103,7 +119,13 @@ impl Spot {
               B: fg[2],
             },
           );
-          self.glyph(area, "\u{E7A7}", icx, icy, 17.0 * d, fg, 0.9);
+          self.glyph(
+            area,
+            "\u{E7A7}",
+            crate::spotlight::canvas::CenteredPosition { cx: icx, cy: icy },
+            17.0 * d,
+            crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 0.9 },
+          );
         }
         RKind::Calc => {
           self.rect(
@@ -117,7 +139,16 @@ impl Spot {
               B: 0,
             },
           );
-          self.glyph(area, "\u{E8EF}", icx, icy, 17.0 * d, [255, 255, 255], 1.0);
+          self.glyph(
+            area,
+            "\u{E8EF}",
+            crate::spotlight::canvas::CenteredPosition { cx: icx, cy: icy },
+            17.0 * d,
+            crate::spotlight::canvas::ColorOpacity {
+              rgb: [255, 255, 255],
+              op: 1.0,
+            },
+          );
         }
         RKind::Web => {
           self.rect(
@@ -126,7 +157,16 @@ impl Spot {
             8.0 * d,
             crate::prefs::accent_c(255),
           );
-          self.glyph(area, "\u{E774}", icx, icy, 17.0 * d, [255, 255, 255], 1.0);
+          self.glyph(
+            area,
+            "\u{E774}",
+            crate::spotlight::canvas::CenteredPosition { cx: icx, cy: icy },
+            17.0 * d,
+            crate::spotlight::canvas::ColorOpacity {
+              rgb: [255, 255, 255],
+              op: 1.0,
+            },
+          );
         }
         RKind::Action(_) => {
           let (g, col) = action_glyph(&row.path);
@@ -141,7 +181,16 @@ impl Spot {
               B: col[2],
             },
           );
-          self.glyph(area, g, icx, icy, 17.0 * d, [255, 255, 255], 1.0);
+          self.glyph(
+            area,
+            g,
+            crate::spotlight::canvas::CenteredPosition { cx: icx, cy: icy },
+            17.0 * d,
+            crate::spotlight::canvas::ColorOpacity {
+              rgb: [255, 255, 255],
+              op: 1.0,
+            },
+          );
         }
         RKind::Clip => {
           self.rect(
@@ -155,7 +204,16 @@ impl Spot {
               B: 252,
             },
           );
-          self.glyph(area, "\u{E8A5}", icx, icy, 14.0 * d, [120, 120, 128], 1.0);
+          self.glyph(
+            area,
+            "\u{E8A5}",
+            crate::spotlight::canvas::CenteredPosition { cx: icx, cy: icy },
+            14.0 * d,
+            crate::spotlight::canvas::ColorOpacity {
+              rgb: [120, 120, 128],
+              op: 1.0,
+            },
+          );
         }
       }
       let tx = 22.0 * d + ic + 14.0 * d;
@@ -169,32 +227,38 @@ impl Spot {
       self.text(
         area,
         &row.title,
-        tx,
-        icy - 9.0 * d,
-        (15.0 * d).round() as i32,
-        400,
-        fg,
-        1.0,
-        max_w,
+        crate::spotlight::canvas::TextPosition {
+          x: tx,
+          cy: icy - 9.0 * d,
+          max_w,
+        },
+        crate::spotlight::canvas::TextStyle {
+          px: (15.0 * d).round() as i32,
+          weight: 400,
+        },
+        crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 1.0 },
       );
       if !row.sub.is_empty() {
         self.text(
           area,
           &row.sub,
-          tx,
-          icy + 11.0 * d,
-          (12.0 * d).round() as i32,
-          400,
-          fg,
-          0.55,
-          max_w,
+          crate::spotlight::canvas::TextPosition {
+            x: tx,
+            cy: icy + 11.0 * d,
+            max_w,
+          },
+          crate::spotlight::canvas::TextStyle {
+            px: (12.0 * d).round() as i32,
+            weight: 400,
+          },
+          crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 0.55 },
         );
       }
       if let RKind::Action(ai) = row.kind {
         let key = model::key_of(&ACTIONS[ai], &self.quick).to_string();
         let editing = self.editing == Some(ai);
         let label = if editing {
-          format!("{}|", self.edit_buf)
+          self.edit_buf.clone()
         } else if key.is_empty() {
           "Add quick keys".to_string()
         } else {
@@ -214,7 +278,28 @@ impl Spot {
             B: fg[2],
           },
         );
-        self.text(area, &label, r.0 + 9.0 * d, icy, cpx, 500, fg, 0.75, cw);
+        let lw = self.text(
+          area,
+          &label,
+          crate::spotlight::canvas::TextPosition {
+            x: r.0 + 9.0 * d,
+            cy: icy,
+            max_w: cw,
+          },
+          crate::spotlight::canvas::TextStyle { px: cpx, weight: 500 },
+          crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 0.75 },
+        );
+        if editing {
+          let caret_w = (1.5 * d).round().max(1.0);
+          self.caret(
+            area,
+            r.0 + 9.0 * d + lw - 1.0 * d,
+            icy,
+            (cpx as f32 * 1.4).round(),
+            caret_w,
+            fg,
+          );
+        }
       }
       if matches!(row.kind, RKind::Clip) {
         let r: Rect = (w - 48.0 * d, icy - 13.0 * d, 26.0 * d, 26.0 * d);
@@ -229,7 +314,16 @@ impl Spot {
             B: fg[2],
           },
         );
-        self.glyph(area, "\u{E8C8}", r.0 + 13.0 * d, icy, 12.0 * d, fg, 0.8);
+        self.glyph(
+          area,
+          "\u{E8C8}",
+          crate::spotlight::canvas::CenteredPosition {
+            cx: r.0 + 13.0 * d,
+            cy: icy,
+          },
+          12.0 * d,
+          crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 0.8 },
+        );
         self.hits.push((r, HitKind::CopyRow(i)));
       }
       self.hits.push(((0.0, ry, w, row_h), HitKind::Row(i)));

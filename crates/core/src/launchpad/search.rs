@@ -197,7 +197,7 @@ mod tests {
     assert_eq!(eval("1,5*2"), Some(3.0));
     assert_eq!(eval("2x3"), Some(6.0));
     assert_eq!(eval("chrome"), None);
-    assert_eq!(eval("12"), None, "angka saja bukan ekspresi");
+    assert_eq!(eval("12"), None, "a bare number is not an expression");
     assert_eq!(eval("2+"), None);
     assert_eq!(eval("1/0"), None);
   }

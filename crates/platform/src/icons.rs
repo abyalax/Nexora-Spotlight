@@ -92,7 +92,8 @@ pub fn override_for(path: &str) -> Option<String> {
 
 /// Decoded pack and override images, kept for the whole process. Pack PNGs are large (hundreds of KB) and the
 /// panel is rebuilt every time it opens, so decoding each one again on every open would be the slowest part of it.
-static DECODED: std::sync::Mutex<Option<std::collections::HashMap<(String, u32), Bitmap>>> = std::sync::Mutex::new(None);
+static DECODED: std::sync::Mutex<Option<std::collections::HashMap<(String, u32), Bitmap>>> =
+  std::sync::Mutex::new(None);
 const DECODED_MAX: usize = 256;
 
 /// Decodes an image file to fit `px`, from the process-wide cache when possible.

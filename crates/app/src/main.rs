@@ -6,13 +6,13 @@
 //! history. Settings come from `settings.cfg` and are re-read each time the panel opens. Run by hand,
 //! `nexora-spotlight.exe --mode apps` opens (or closes) that mode in the running instance.
 
+mod client;
 mod iconedit;
 mod iconseed;
 mod motion;
 mod paths;
 mod popup;
 mod prefs;
-mod client;
 mod settings_help;
 mod spotlight;
 mod tray;

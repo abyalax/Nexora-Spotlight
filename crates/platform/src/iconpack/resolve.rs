@@ -72,7 +72,10 @@ const EXT_ICONS: &[(&[&str], &str)] = &[
   (&["key"], "keynote"),
   (&["txt", "md", "log"], "Textedit"),
   (&["zip", "rar", "7z", "tar", "gz"], "zip"),
-  (&["png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "heic", "svg"], "Preview"),
+  (
+    &["png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "heic", "svg"],
+    "Preview",
+  ),
   (&["mp4", "mov", "mkv", "avi", "webm", "wmv", "m4v"], "Quicktime"),
   (&["mp3", "wav", "flac", "m4a", "aac", "ogg", "wma"], "Music"),
   (&["iso", "img"], "CD"),

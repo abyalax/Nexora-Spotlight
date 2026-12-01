@@ -251,10 +251,10 @@ mod tests {
 
   #[test]
   #[ignore = "overwrites the system clipboard; run manually: cargo test -p spotlight-platform clipboard -- --ignored"]
-  fn papan_klip_asli_menghormati_can_include() {
+  fn real_clipboard_respects_can_include() {
     unsafe {
       let previous = read_text(HWND::default());
-      put("rahasia-uji", Some(0));
+      put("secret-test", Some(0));
       assert_eq!(read_text(HWND::default()), None);
       put("ok-to-test", Some(1));
       assert_eq!(read_text(HWND::default()).as_deref(), Some("ok-to-test"));

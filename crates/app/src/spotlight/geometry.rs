@@ -82,7 +82,17 @@ impl Spot {
     };
     match anim {
       Some((ratio, period)) => {
-        let _ = self.popup.panel.animate_rect(t.0, t.1, t.2, t.3, radius, ratio, period);
+        let _ = self.popup.panel.animate_rect(
+          t.0,
+          t.1,
+          t.2,
+          t.3,
+          radius,
+          spotlight_ui::glass::AnimationParams {
+            ratio,
+            period_ms: period,
+          },
+        );
         if let Ok(o) = self.clip.cast::<CompositionObject>() {
           for (p, v) in [
             ("LeftInset", ins.0),

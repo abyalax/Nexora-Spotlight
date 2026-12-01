@@ -34,6 +34,7 @@ use windows_numerics::{Vector2, Vector3};
 
 mod actions;
 mod canvas;
+mod ctxmenu;
 mod frame;
 mod geometry;
 mod grid;
@@ -46,7 +47,8 @@ mod rows_data;
 
 pub use self::actions::{clip_time, ctrl_down, perform};
 pub use self::helpers::{
-  action_glyph, action_title, app_shortcut_stem, exclude_file, hit, quick_file, recolor, spring, tail_chars, union, url_encode,
+  action_glyph, action_title, app_shortcut_stem, exclude_file, hit, quick_file, recolor, spring, tail_chars, union,
+  url_encode,
 };
 pub use self::lifecycle::{close, finish_closing, init, init_tray, run_command, shutdown, toggle, toggle_mode};
 pub use self::procs::{ctl_proc, spot_proc};

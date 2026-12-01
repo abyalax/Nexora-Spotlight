@@ -266,7 +266,7 @@ fn render_raw(text: &str, style: &Style, face: &str, w: i32, h: i32) -> Option<B
 
     let src = std::slice::from_raw_parts(bits as *const u8, (w * h * 4) as usize);
     let mut out = vec![0u8; src.len()];
-    for (s, d) in src.as_chunks::<4>().0.iter().zip(out.chunks_exact_mut(4)) {
+    for (s, d) in src.as_chunks::<4>().0.iter().zip(out.as_chunks_mut::<4>().0.iter_mut()) {
       let a = s[0].max(s[1]).max(s[2]);
       d.copy_from_slice(&[a, a, a, a]);
     }

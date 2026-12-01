@@ -3,16 +3,18 @@ use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::{HSTRING, w};
 
 fn off_thread(job: impl FnOnce() + Send + 'static) {
-  let spawned = std::thread::Builder::new().name("spotlight-launch".into()).spawn(move || {
-    use windows::Win32::System::Com::{
-      COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
-    };
-    let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) }.is_ok();
-    job();
-    if com {
-      unsafe { CoUninitialize() };
-    }
-  });
+  let spawned = std::thread::Builder::new()
+    .name("spotlight-launch".into())
+    .spawn(move || {
+      use windows::Win32::System::Com::{
+        COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
+      };
+      let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) }.is_ok();
+      job();
+      if com {
+        unsafe { CoUninitialize() };
+      }
+    });
   if let Err(e) = spawned {
     crate::log::line("launch", &format!("failed to spawn thread: {e}"));
   }
@@ -32,7 +34,9 @@ pub fn browser() -> Option<String> {
 /// True for `http(s)://`, `mailto:` and `ftp://` targets. Their `?query` is part of the address.
 pub fn is_url(target: &str) -> bool {
   let t = target.trim_start().to_ascii_lowercase();
-  ["http://", "https://", "mailto:", "ftp://"].iter().any(|p| t.starts_with(p))
+  ["http://", "https://", "mailto:", "ftp://"]
+    .iter()
+    .any(|p| t.starts_with(p))
 }
 
 /// What `ShellExecute` is given: URLs are passed through untouched; for everything else (`shell:AppsFolder\..`
@@ -64,6 +68,57 @@ fn shell_open(file: &str, params: Option<&str>) -> bool {
     crate::log::line("launch", &format!("ShellExecute failed ({}) for {file}", r.0 as isize));
   }
   ok
+}
+
+/// True for `shell:` monikers (Store apps): they have no program file to elevate or to show in Explorer.
+pub fn is_moniker(path: &str) -> bool {
+  path.trim_start().to_ascii_lowercase().starts_with("shell:")
+}
+
+fn shell_verb(verb: &str, file: &str, params: Option<&str>) -> bool {
+  let (verb, file) = (HSTRING::from(verb), HSTRING::from(file));
+  let r = unsafe {
+    match params {
+      Some(p) => ShellExecuteW(None, &verb, &file, &HSTRING::from(p), None, SW_SHOWNORMAL),
+      None => ShellExecuteW(None, &verb, &file, None, None, SW_SHOWNORMAL),
+    }
+  };
+  let ok = (r.0 as isize) > 32;
+  if !ok {
+    crate::log::line(
+      "launch",
+      &format!("ShellExecute {verb} failed ({}) for {file}", r.0 as isize),
+    );
+  }
+  ok
+}
+
+/// Starts `path` elevated (the UAC prompt appears) through the `runas` verb. Store apps are ignored.
+pub fn open_as_admin(path: &str) {
+  let target = target_of(path);
+  if is_moniker(&target) {
+    return;
+  }
+  crate::log::line("launch", &format!("run as admin {target}"));
+  off_thread(move || {
+    shell_verb("runas", &target, None);
+  });
+}
+
+/// Shows `path` in Explorer with the file selected. A shortcut is followed to the program it starts, and when that
+/// program cannot be found the shortcut itself is shown. Store apps are ignored.
+pub fn reveal(path: &str) {
+  let target = target_of(path);
+  if is_moniker(&target) {
+    return;
+  }
+  off_thread(move || {
+    let real = crate::pick::resolve_shortcut(&target)
+      .filter(|t| !is_moniker(t) && std::path::Path::new(t).exists())
+      .unwrap_or(target);
+    crate::log::line("launch", &format!("reveal {real}"));
+    shell_verb("open", "explorer.exe", Some(&format!("/select,\"{real}\"")));
+  });
 }
 
 pub fn open(path: &str) {
@@ -116,7 +171,7 @@ fn system_tool(file: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-  use super::{is_url, system_tool, target_of};
+  use super::{is_moniker, is_url, system_tool, target_of};
 
   #[test]
   fn urls_keep_their_query_but_app_paths_lose_the_suffix() {
@@ -126,6 +181,13 @@ mod tests {
     assert_eq!(target_of("shell:AppsFolder\\X!App?extra"), "shell:AppsFolder\\X!App");
     assert_eq!(target_of("C:\\a\\b.exe"), "C:\\a\\b.exe");
     assert!(!is_url("C:\\x\\https.txt"));
+  }
+
+  #[test]
+  fn store_apps_are_monikers_and_files_are_not() {
+    assert!(is_moniker("shell:AppsFolder\\X!App"));
+    assert!(is_moniker("  SHELL:AppsFolder\\X!App"));
+    assert!(!is_moniker("C:\\a\\b.exe"));
   }
 
   #[test]

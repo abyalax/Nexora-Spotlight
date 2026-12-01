@@ -2,8 +2,9 @@
 
 use crate::paths;
 use spotlight_core::iconmap;
-use spotlight_platform::{icons, log};
+use spotlight_platform::{iconpack, icons, log};
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 static MAP: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
@@ -44,4 +45,35 @@ pub fn set(app_path: &str, image: Option<&str>) {
   if let Err(e) = std::fs::write(paths::icon_overrides_file(), iconmap::to_text(&map)) {
     log::line("icons", &format!("saving icon choices failed: {e}"));
   }
+}
+
+/// Copies the PNG `src` into the icon pack as `<name>.png` (a numbered name when that one is taken) and rescans the
+/// pack. Returns the new file, or `None` when it could not be copied.
+pub fn add_to_pack(src: &str, name: &str) -> Option<PathBuf> {
+  let dir = paths::icons_dir();
+  std::fs::create_dir_all(&dir).ok()?;
+  let stem: String = name
+    .chars()
+    .map(|c| {
+      if c.is_alphanumeric() || " -_.()".contains(c) {
+        c
+      } else {
+        '_'
+      }
+    })
+    .collect();
+  let stem = stem.trim().trim_matches('.').to_string();
+  let stem = if stem.is_empty() { "icon".to_string() } else { stem };
+  let mut dest = dir.join(format!("{stem}.png"));
+  let mut n = 2;
+  while dest.exists() {
+    dest = dir.join(format!("{stem} ({n}).png"));
+    n += 1;
+  }
+  if let Err(e) = std::fs::copy(src, &dest) {
+    log::line("icons", &format!("adding {src} to the pack failed: {e}"));
+    return None;
+  }
+  iconpack::rescan();
+  Some(dest)
 }

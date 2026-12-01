@@ -73,7 +73,13 @@ pub fn reload() {
 
 /// Flips light/dark (Spotlight action "dark") and saves the change.
 pub fn toggle_dark() {
-  update(|s| s.theme = if s.theme == Theme::Dark { Theme::Light } else { Theme::Dark });
+  update(|s| {
+    s.theme = if s.theme == Theme::Dark {
+      Theme::Light
+    } else {
+      Theme::Dark
+    }
+  });
 }
 
 pub fn listen(h: HWND) {
@@ -193,8 +199,14 @@ mod tests {
 
   #[test]
   fn browser_line_is_read_and_default_means_none() {
-    assert_eq!(browser_from("theme=dark\nbrowser=C:\\x\\helium.exe\n").as_deref(), Some("C:\\x\\helium.exe"));
-    assert_eq!(browser_from("browser=\"C:\\Program Files\\h\\h.exe\"\n").as_deref(), Some("C:\\Program Files\\h\\h.exe"));
+    assert_eq!(
+      browser_from("theme=dark\nbrowser=C:\\x\\helium.exe\n").as_deref(),
+      Some("C:\\x\\helium.exe")
+    );
+    assert_eq!(
+      browser_from("browser=\"C:\\Program Files\\h\\h.exe\"\n").as_deref(),
+      Some("C:\\Program Files\\h\\h.exe")
+    );
     assert_eq!(browser_from("browser=default\n"), None);
     assert_eq!(browser_from("browser=\n"), None);
     assert_eq!(browser_from("theme=dark\n"), None);

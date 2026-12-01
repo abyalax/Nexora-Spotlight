@@ -13,7 +13,12 @@ fn state_with(names: &[&str]) -> State {
 }
 
 fn hit(s: &State, app: &str) -> String {
-  resolve(s, app).unwrap_or_default().rsplit(['\\', '/']).next().unwrap_or("").to_string()
+  resolve(s, app)
+    .unwrap_or_default()
+    .rsplit(['\\', '/'])
+    .next()
+    .unwrap_or("")
+    .to_string()
 }
 
 #[test]
@@ -30,7 +35,10 @@ fn exe_and_uwp_aliases_map_windows_tools_to_pack_icons() {
   let s = state_with(&["Finder", "Calculator", "Terminal", "Mail", "Launchpad", "Settings"]);
   assert_eq!(hit(&s, "C:\\Windows\\explorer.exe"), "Finder.png");
   assert_eq!(hit(&s, "C:\\Windows\\System32\\calc.exe"), "Calculator.png");
-  assert_eq!(hit(&s, "shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"), "Calculator.png");
+  assert_eq!(
+    hit(&s, "shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"),
+    "Calculator.png"
+  );
   assert_eq!(
     hit(
       &s,
@@ -39,7 +47,10 @@ fn exe_and_uwp_aliases_map_windows_tools_to_pack_icons() {
     "Mail.png"
   );
   assert_eq!(hit(&s, "spotlight:launchpad"), "Launchpad.png");
-  assert_eq!(hit(&s, "C:\\Windows\\ImmersiveControlPanel\\SystemSettings.exe"), "Settings.png");
+  assert_eq!(
+    hit(&s, "C:\\Windows\\ImmersiveControlPanel\\SystemSettings.exe"),
+    "Settings.png"
+  );
 }
 
 #[test]
@@ -54,8 +65,14 @@ fn similar_names_redirect_to_the_pack_icon() {
     "Brave Browser Alterntavie icon Regular",
   ]);
   let apps = [
-    ("C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "Google Chrome"),
-    ("C:\\Users\\a\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe", "Visual Studio Code"),
+    (
+      "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
+      "Google Chrome",
+    ),
+    (
+      "C:\\Users\\a\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe",
+      "Visual Studio Code",
+    ),
     ("shell:AppsFolder\\Adobe.Photoshop", "Adobe Photoshop 2025"),
     ("C:\\Apps\\Telegram.exe", "Telegram Desktop"),
     ("shell:AppsFolder\\Google.Drive", "Google Drive"),
@@ -76,8 +93,10 @@ fn similar_names_redirect_to_the_pack_icon() {
 fn sharing_only_a_vendor_word_is_not_a_match() {
   let mut s = state_with(&["Adobe Photoshop Regular", "Microsoft Word icon Regular", "Windows"]);
   s.names.insert(path_key("C:\\a\\acro.exe"), "Adobe Acrobat".to_string());
-  s.names.insert(path_key("C:\\a\\edge.exe"), "Microsoft Edge".to_string());
-  s.names.insert(path_key("C:\\a\\sec.exe"), "Windows Security".to_string());
+  s.names
+    .insert(path_key("C:\\a\\edge.exe"), "Microsoft Edge".to_string());
+  s.names
+    .insert(path_key("C:\\a\\sec.exe"), "Windows Security".to_string());
   assert!(resolve(&s, "C:\\a\\acro.exe").is_none());
   assert!(resolve(&s, "C:\\a\\edge.exe").is_none());
   assert!(resolve(&s, "C:\\a\\sec.exe").is_none());
@@ -129,7 +148,12 @@ fn folders_and_documents_are_never_matched_by_name() {
 #[test]
 fn editor_search_matches_all_words_and_prefers_prefix() {
   let mut g = STATE.lock().unwrap();
-  *g = Some(state_with(&["Big Sur Netflix Regular", "Netflix", "Adobe Netflix Tool", "Hulu"]));
+  *g = Some(state_with(&[
+    "Big Sur Netflix Regular",
+    "Netflix",
+    "Adobe Netflix Tool",
+    "Hulu",
+  ]));
   drop(g);
   let r = search("netflix", 10);
   let names: Vec<&str> = r.iter().map(|(n, _)| n.as_str()).collect();

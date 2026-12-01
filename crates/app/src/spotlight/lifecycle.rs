@@ -81,7 +81,10 @@ fn register_hotkeys(hwnd: HWND) {
         };
         log::line(
           "spotlight",
-          &format!("{}+Shift+Space is used by another program; the Apps hot key is disabled", mod_name),
+          &format!(
+            "{}+Shift+Space is used by another program; the Apps hot key is disabled",
+            mod_name
+          ),
         );
       }
     } else {

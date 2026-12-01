@@ -32,7 +32,9 @@ pub fn parse(text: &str) -> BTreeMap<String, String> {
 }
 
 pub fn to_text(map: &BTreeMap<String, String>) -> String {
-  let mut out = String::from("# app path<TAB>icon image. Edit with F2 in Spotlight, or delete a line to go back to the automatic icon.\n");
+  let mut out = String::from(
+    "# app path<TAB>icon image. Edit with F2 in Spotlight, or delete a line to go back to the automatic icon.\n",
+  );
   for (app, image) in map {
     out.push_str(app);
     out.push('\t');
@@ -96,6 +98,9 @@ mod tests {
     assert_eq!(from_ref(&stored, &format!("{dir}\\")), img, "trailing slash is fine");
     assert_eq!(to_ref("D:\\mine\\x.png", dir), "D:\\mine\\x.png");
     assert_eq!(from_ref("D:\\mine\\x.png", dir), "D:\\mine\\x.png");
-    assert_eq!(to_ref("C:\\Users\\a\\AppData\\Roaming\\nexora\\icons2\\x.png", dir), "C:\\Users\\a\\AppData\\Roaming\\nexora\\icons2\\x.png");
+    assert_eq!(
+      to_ref("C:\\Users\\a\\AppData\\Roaming\\nexora\\icons2\\x.png", dir),
+      "C:\\Users\\a\\AppData\\Roaming\\nexora\\icons2\\x.png"
+    );
   }
 }

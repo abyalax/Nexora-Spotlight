@@ -2,13 +2,48 @@
 
 /// Words in icon file names that say nothing about which app the icon is for.
 const NOISE: &[&str] = &[
-  "icon", "icons", "wshadow", "shadow", "regular", "rgular", "night", "mode", "nightmode", "big", "sur", "bigsur",
-  "macos", "alternative", "alterntavie", "altern", "alternate", "alt", "maiguris", "maiguris02", "wpaper", "new",
-  "classic", "colored", "black", "white", "2x", "app", "desktop",
+  "icon",
+  "icons",
+  "wshadow",
+  "shadow",
+  "regular",
+  "rgular",
+  "night",
+  "mode",
+  "nightmode",
+  "big",
+  "sur",
+  "bigsur",
+  "macos",
+  "alternative",
+  "alterntavie",
+  "altern",
+  "alternate",
+  "alt",
+  "maiguris",
+  "maiguris02",
+  "wpaper",
+  "new",
+  "classic",
+  "colored",
+  "black",
+  "white",
+  "2x",
+  "app",
+  "desktop",
 ];
 
 /// Vendor words: sharing only these (`Adobe`, `Microsoft`) is not a match.
-const VENDORS: &[&str] = &["adobe", "microsoft", "google", "apple", "windows", "office", "ms", "mac"];
+const VENDORS: &[&str] = &[
+  "adobe",
+  "microsoft",
+  "google",
+  "apple",
+  "windows",
+  "office",
+  "ms",
+  "mac",
+];
 
 fn is_year(t: &str) -> bool {
   t.len() == 4 && (t.starts_with("19") || t.starts_with("20")) && t.chars().all(|c| c.is_ascii_digit())
@@ -30,7 +65,14 @@ pub fn tokens(name: &str) -> Vec<String> {
 pub(super) fn variant_rank(stem: &str) -> u8 {
   let s = stem.to_lowercase();
   let mut r = 0;
-  for (needle, cost) in [("wshadow", 1), ("night", 2), ("altern", 1), ("black", 1), ("white", 1), ("folder", 1)] {
+  for (needle, cost) in [
+    ("wshadow", 1),
+    ("night", 2),
+    ("altern", 1),
+    ("black", 1),
+    ("white", 1),
+    ("folder", 1),
+  ] {
     if s.contains(needle) {
       r += cost;
     }

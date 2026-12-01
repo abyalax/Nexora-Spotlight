@@ -72,7 +72,10 @@ fn copy_tree(src: &Path, dst: &Path, depth: usize, copied: &mut usize) {
 pub fn start() {
   let dst = paths::icons_dir();
   iconpack::configure(&dst, prefs::get().icon_pack);
-  log::line("icons", &format!("pack: {} icons in {}", iconpack::count(), dst.display()));
+  log::line(
+    "icons",
+    &format!("pack: {} icons in {}", iconpack::count(), dst.display()),
+  );
   std::thread::spawn(move || {
     let dst_real = std::fs::canonicalize(&dst).unwrap_or_else(|_| dst.clone());
     let Some(src) = sources()
@@ -84,7 +87,10 @@ pub fn start() {
     let mut copied = 0usize;
     copy_tree(&src, &dst, 0, &mut copied);
     if copied > 0 {
-      log::line("icons", &format!("copied {copied} icons from {} to {}", src.display(), dst.display()));
+      log::line(
+        "icons",
+        &format!("copied {copied} icons from {} to {}", src.display(), dst.display()),
+      );
       iconpack::rescan();
     }
   });

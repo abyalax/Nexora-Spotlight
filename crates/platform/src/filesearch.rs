@@ -302,7 +302,14 @@ mod tests {
     std::fs::write(base.join("Report/report.txt"), b"x").unwrap();
     // Overlapping roots (a folder and its parent) walk the same entries twice.
     let roots = [base.clone(), base.join("Report"), base.clone()];
-    let hits = search_in(&roots, "report", &ExcludeRules::none(), Duration::from_secs(2), 10, 1000);
+    let hits = search_in(
+      &roots,
+      "report",
+      &ExcludeRules::none(),
+      Duration::from_secs(2),
+      10,
+      1000,
+    );
     let mut paths: Vec<String> = hits.iter().map(|h| h.path.to_lowercase()).collect();
     let n = paths.len();
     paths.sort();
@@ -390,7 +397,15 @@ mod tests {
     for f in ["a.exe", "B.DLL", "script.py", "app.ts", "main.js", "index.html"] {
       assert!(r.is_file_excluded(f), "{f} should be excluded by default");
     }
-    for f in ["report.pdf", "notes.txt", "thesis.docx", "photo.png", "exe", ".js", "dll.txt"] {
+    for f in [
+      "report.pdf",
+      "notes.txt",
+      "thesis.docx",
+      "photo.png",
+      "exe",
+      ".js",
+      "dll.txt",
+    ] {
       assert!(!r.is_file_excluded(f), "{f} should still be searchable");
     }
     assert!(!ExcludeRules::none().is_file_excluded("a.exe"));
@@ -401,7 +416,12 @@ mod tests {
   #[test]
   fn search_skips_excluded_file_types() {
     let base = tmp("types");
-    for f in ["final report.txt", "final report.exe", "final report.html", "final report.py"] {
+    for f in [
+      "final report.txt",
+      "final report.exe",
+      "final report.html",
+      "final report.py",
+    ] {
       std::fs::write(base.join(f), b"x").unwrap();
     }
     let hits = search_in(

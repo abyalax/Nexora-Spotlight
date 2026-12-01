@@ -1,4 +1,4 @@
-//! Icon picker: F2 (or right click) on an app opens the icon pack as a list; typing filters it, Enter applies the
+//! Icon picker: F2 (or "Change icon" in the right-click menu) on an app opens the icon pack as a list; typing filters it, Enter applies the
 //! selected image to that app, "Automatic icon" goes back to the pack match or the Windows icon.
 
 use super::*;
@@ -17,10 +17,7 @@ impl Spot {
   /// Text shown in the input line while it is empty.
   pub(super) fn placeholder(&self) -> String {
     match &self.icon_edit {
-      Some(ie) => format!(
-        "Icon for {} \u{2014} type a name, or an image path",
-        ie.name
-      ),
+      Some(ie) => format!("Icon for {} \u{2014} type a name, or an image path", ie.name),
       None => self.mode.title().to_string(),
     }
   }
@@ -59,6 +56,13 @@ impl Spot {
     self.editing = None;
     self.pscroll = 0.0;
     self.rebuild_rows();
+    self.render();
+  }
+
+  /// The icon pack or an icon choice changed: drop the cached icons and draw again.
+  pub(super) fn icons_changed(&mut self) {
+    self.icon_cache.clear();
+    self.icon_misses.clear();
     self.render();
   }
 

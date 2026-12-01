@@ -15,13 +15,16 @@ impl Spot {
       self.text(
         area,
         "No apps found",
-        24.0 * d,
-        top + 40.0 * d,
-        (15.0 * d).round() as i32,
-        400,
-        fg,
-        0.6,
-        w - 40.0 * d,
+        crate::spotlight::canvas::TextPosition {
+          x: 24.0 * d,
+          cy: top + 40.0 * d,
+          max_w: w - 40.0 * d,
+        },
+        crate::spotlight::canvas::TextStyle {
+          px: (15.0 * d).round() as i32,
+          weight: 400,
+        },
+        crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 0.6 },
       );
       self.content_h = 0.0;
       return;
@@ -37,13 +40,16 @@ impl Spot {
         self.text(
           area,
           title,
-          18.0 * d,
-          y + hh / 2.0,
-          (13.0 * d).round() as i32,
-          600,
-          fg,
-          0.62,
-          w * 0.6,
+          crate::spotlight::canvas::TextPosition {
+            x: 18.0 * d,
+            cy: y + hh / 2.0,
+            max_w: w * 0.6,
+          },
+          crate::spotlight::canvas::TextStyle {
+            px: (13.0 * d).round() as i32,
+            weight: 600,
+          },
+          crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 0.62 },
         );
         if total > COLS {
           let label = if expanded { "Show Less" } else { "Show More" };
@@ -53,13 +59,13 @@ impl Spot {
           self.text(
             area,
             label,
-            r.0 + 4.0 * d,
-            y + hh / 2.0,
-            lpx,
-            500,
-            fg,
-            0.55,
-            lw + 4.0 * d,
+            crate::spotlight::canvas::TextPosition {
+              x: r.0 + 4.0 * d,
+              cy: y + hh / 2.0,
+              max_w: lw + 4.0 * d,
+            },
+            crate::spotlight::canvas::TextStyle { px: lpx, weight: 500 },
+            crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 0.55 },
           );
           self.hits.push((r, HitKind::ShowMore(si)));
         }
@@ -118,22 +124,39 @@ impl Spot {
         };
         match self.icon_surface(&row.path, (icon * 1.6) as i32) {
           Some(s) => {
-            self.sprite(&icon_area, &s, cx - icon / 2.0, iy, icon, icon, 1.0);
+            self.sprite(
+              &icon_area,
+              &s,
+              crate::spotlight::canvas::SpriteRect {
+                x: cx - icon / 2.0,
+                y: iy,
+                w: icon,
+                h: icon,
+              },
+              1.0,
+            );
           }
-          _ => self.icon_fallback(&icon_area, &row.title, cx - icon / 2.0, iy, icon, fg),
+          _ => self.icon_fallback(
+            &icon_area,
+            &row.title,
+            cx - icon / 2.0,
+            iy,
+            icon,
+            fg,
+          ),
         }
         let lpx = (12.0 * d).round() as i32;
         let lw = self.text_w(&row.title, lpx, 400).min(cw - 10.0 * d);
         self.text(
           area,
           &row.title,
-          cx - lw / 2.0,
-          iy + icon + 13.0 * d,
-          lpx,
-          400,
-          fg,
-          0.92,
-          cw - 10.0 * d,
+          crate::spotlight::canvas::TextPosition {
+            x: cx - lw / 2.0,
+            cy: iy + icon + 13.0 * d,
+            max_w: cw - 10.0 * d,
+          },
+          crate::spotlight::canvas::TextStyle { px: lpx, weight: 400 },
+          crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 0.92 },
         );
         self.hits.push(((cx - cw / 2.0, y0, cw, ch), HitKind::Cell(idx)));
       }
@@ -171,13 +194,16 @@ impl Spot {
       self.text(
         content,
         "No apps found",
-        w / 2.0 - 60.0 * d,
-        top + 60.0 * d,
-        (15.0 * d).round() as i32,
-        400,
-        fg,
-        0.6,
-        w,
+        crate::spotlight::canvas::TextPosition {
+          x: w / 2.0 - 60.0 * d,
+          cy: top + 60.0 * d,
+          max_w: w,
+        },
+        crate::spotlight::canvas::TextStyle {
+          px: (15.0 * d).round() as i32,
+          weight: 400,
+        },
+        crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 0.6 },
       );
       return;
     }
@@ -232,9 +258,26 @@ impl Spot {
       };
       match self.icon_surface(&row.path, (icon * 1.6) as i32) {
         Some(s) => {
-          self.sprite(&icon_area, &s, cx - icon / 2.0, cy0 + 8.0 * d, icon, icon, 1.0);
+          self.sprite(
+            &icon_area,
+            &s,
+            crate::spotlight::canvas::SpriteRect {
+              x: cx - icon / 2.0,
+              y: cy0 + 8.0 * d,
+              w: icon,
+              h: icon,
+            },
+            1.0,
+          );
         }
-        _ => self.icon_fallback(&icon_area, &row.title, cx - icon / 2.0, cy0 + 8.0 * d, icon, fg),
+        _ => self.icon_fallback(
+          &icon_area,
+          &row.title,
+          cx - icon / 2.0,
+          cy0 + 8.0 * d,
+          icon,
+          fg,
+        ),
       }
       let lw = self
         .text_w(&row.title, (13.0 * d).round() as i32, 400)
@@ -242,13 +285,16 @@ impl Spot {
       self.text(
         content,
         &row.title,
-        cx - lw / 2.0,
-        cy0 + 8.0 * d + icon + 14.0 * d,
-        (13.0 * d).round() as i32,
-        400,
-        fg,
-        0.95,
-        cw - 10.0 * d,
+        crate::spotlight::canvas::TextPosition {
+          x: cx - lw / 2.0,
+          cy: cy0 + 8.0 * d + icon + 14.0 * d,
+          max_w: cw - 10.0 * d,
+        },
+        crate::spotlight::canvas::TextStyle {
+          px: (13.0 * d).round() as i32,
+          weight: 400,
+        },
+        crate::spotlight::canvas::ColorOpacity { rgb: fg, op: 0.95 },
       );
       self.hits.push(((cx - cw / 2.0, cy0, cw, ch), HitKind::Cell(idx)));
     }

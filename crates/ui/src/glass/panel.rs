@@ -17,6 +17,12 @@ const FRINGE_A: u8 = 70;
 const FRINGE_PX: f32 = 26.0;
 const FRINGE_INSET: f32 = 1.5;
 
+#[derive(Clone, Copy)]
+pub struct AnimationParams {
+  pub ratio: f32,
+  pub period_ms: u32,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tier {
   Full,
@@ -340,16 +346,16 @@ impl GlassPanel {
     Ok(())
   }
 
-  pub fn animate_rect(&self, x: f32, y: f32, w: f32, h: f32, radius: f32, ratio: f32, period_ms: u32) -> Result<()> {
+  pub fn animate_rect(&self, x: f32, y: f32, w: f32, h: f32, radius: f32, anim: AnimationParams) -> Result<()> {
     use windows::Foundation::{PropertyValue, TimeSpan};
     use windows::UI::Composition::CompositionObject;
     use windows_core::HSTRING;
     let comp = &self.comp;
     let go = |obj: &CompositionObject, prop: &str, v: f32| -> Result<()> {
       let a = comp.CreateSpringScalarAnimation()?;
-      a.SetDampingRatio(ratio)?;
+      a.SetDampingRatio(anim.ratio)?;
       a.SetPeriod(TimeSpan {
-        Duration: period_ms as i64 * 10_000,
+        Duration: anim.period_ms as i64 * 10_000,
       })?;
       a.SetFinalValue(&PropertyValue::CreateSingle(v)?.cast::<windows::Foundation::IReference<f32>>()?)?;
       obj.StartAnimation(&HSTRING::from(prop), &a)
