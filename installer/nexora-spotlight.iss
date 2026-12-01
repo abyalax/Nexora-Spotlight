@@ -40,6 +40,8 @@ Name: "startmenu"; Description: "Create a Start menu shortcut"
 [Files]
 Source: "{#SourceDir}\nexora-spotlight.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\assets\fonts\*"; DestDir: "{app}\fonts"; Flags: ignoreversion
+; The icon pack is not compiled into the exe: it goes to %APPDATA%\nexora\icons, where the app reads it.
+Source: "..\assets\icons\*"; DestDir: "{userappdata}\nexora\icons"; Excludes: "*.md,*.webp"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE.md"; DestDir: "{app}"; Flags: ignoreversion
 

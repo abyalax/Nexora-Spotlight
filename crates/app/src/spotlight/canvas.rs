@@ -101,6 +101,17 @@ impl Spot {
       return None;
     }
     let plates = prefs::get().icon_plates;
+    if let Some(img) = path.strip_prefix(RAW_PREFIX) {
+      // Icon picker preview: the image itself, no plate and no styling.
+      let s = icons::load_image(img, px).and_then(|b| self.gfx.surface_from_bgra(b.w, b.h, &b.bgra).ok());
+      match &s {
+        Some(_) => {
+          self.icon_cache.insert(key, s.clone());
+        }
+        None => *self.icon_misses.entry(key).or_insert(0) += 1,
+      }
+      return s;
+    }
     let s = icons::load(path, px).and_then(|mut b| {
       if !icons::is_themed(path) {
         if plates {
@@ -267,5 +278,39 @@ impl Spot {
     let _ = p.set_rect(r.0, r.1, r.2, r.3);
     let _ = p.set_radius(r.2 / 2.0);
     Some(p)
+  }
+
+  /// Text caret: a thin bar that stays solid for half a second, then off for half a second, forever. It is built
+  /// again with every redraw, so it is solid right after each key press and only starts blinking when typing stops.
+  pub(super) fn caret(&self, parent: &ContainerVisual, x: f32, cy: f32, h: f32, w: f32, rgb: [u8; 3]) {
+    let go = || -> windows_core::Result<()> {
+      let v = self.comp.CreateSpriteVisual()?;
+      v.SetSize(Vector2 { X: w, Y: h })?;
+      v.SetOffset(Vector3 {
+        X: x,
+        Y: cy - h / 2.0,
+        Z: 0.0,
+      })?;
+      v.SetBrush(&self.comp.CreateColorBrushWithColor(Color {
+        A: 255,
+        R: rgb[0],
+        G: rgb[1],
+        B: rgb[2],
+      })?)?;
+      let a = self.comp.CreateScalarKeyFrameAnimation()?;
+      a.InsertKeyFrame(0.0, 1.0)?;
+      a.InsertKeyFrame(0.49, 1.0)?;
+      a.InsertKeyFrame(0.5, 0.0)?;
+      a.InsertKeyFrame(0.99, 0.0)?;
+      a.InsertKeyFrame(1.0, 1.0)?;
+      a.SetDuration(windows::Foundation::TimeSpan {
+        Duration: 1060 * 10_000,
+      })?;
+      a.SetIterationBehavior(windows::UI::Composition::AnimationIterationBehavior::Forever)?;
+      v.cast::<CompositionObject>()?
+        .StartAnimation(&HSTRING::from("Opacity"), &a)?;
+      parent.Children()?.InsertAtTop(&v)
+    };
+    let _ = go();
   }
 }

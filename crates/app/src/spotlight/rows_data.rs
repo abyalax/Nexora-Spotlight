@@ -1,5 +1,6 @@
 use super::*;
-use super::{action_title, clip_time, exclude_file, url_encode};
+use super::{action_title, app_shortcut_stem, clip_time, exclude_file, url_encode};
+use std::collections::HashSet;
 
 impl Spot {
   /// App suggestions: paths listed in the optional `pins.txt` and `recents.txt` of the config dir (one per line), then the
@@ -36,6 +37,10 @@ impl Spot {
     self.sections.clear();
     self.sel = 0;
     self.scroll = 0;
+    if self.icon_edit.is_some() {
+      self.rebuild_icon_rows();
+      return;
+    }
     let q = self.query.trim().to_string();
     match self.mode {
       Mode::Search => {
@@ -53,8 +58,17 @@ impl Spot {
             path: String::new(),
           });
         }
+        // The same app or file is never suggested twice, however many shortcuts or searches turn it up.
+        let app_names: HashSet<String> = self.names.iter().map(|n| n.to_lowercase()).collect();
         if f.is_none() || f == Some(Filter::Apps) {
-          for i in search::rank(&q, &self.names, if f.is_some() { 8 } else { 5 }) {
+          let mut seen: HashSet<String> = HashSet::new();
+          let want = if f.is_some() { 8 } else { 5 };
+          let ranked = search::rank(&q, &self.names, want + 8);
+          for i in ranked
+            .into_iter()
+            .filter(|&i| seen.insert(self.apps[i].name.to_lowercase()))
+            .take(want)
+          {
             self.rows.push(Row {
               kind: RKind::App,
               title: self.apps[i].name.clone(),
@@ -64,7 +78,18 @@ impl Spot {
           }
         }
         if f.is_none() || f == Some(Filter::Files) {
-          for h in self.files.iter().take(if f.is_some() { 8 } else { 3 }) {
+          let mut seen: HashSet<String> = HashSet::new();
+          let fresh = |h: &&Hit| {
+            seen.insert(h.path.to_lowercase()) && app_shortcut_stem(&h.path).is_none_or(|s| !app_names.contains(&s))
+          };
+          let shown: Vec<Hit> = self
+            .files
+            .iter()
+            .filter(fresh)
+            .take(if f.is_some() { 8 } else { 3 })
+            .cloned()
+            .collect();
+          for h in shown.iter() {
             self.rows.push(Row {
               kind: RKind::File,
               title: h.name.clone(),
@@ -120,8 +145,12 @@ impl Spot {
         }
       }
       Mode::Apps => {
+        let mut seen: HashSet<String> = HashSet::new();
         for i in search::rank(&q, &self.names, 200) {
           let a = &self.apps[i];
+          if !seen.insert(a.name.to_lowercase()) {
+            continue;
+          }
           self.rows.push(Row {
             kind: RKind::App,
             title: a.name.clone(),
@@ -131,7 +160,13 @@ impl Spot {
         }
       }
       Mode::Files => {
-        for h in self.files.iter().filter(|h| of_type(&h.path, self.ftype)) {
+        let app_names: HashSet<String> = self.names.iter().map(|n| n.to_lowercase()).collect();
+        let mut seen: HashSet<String> = HashSet::new();
+        for h in self.files.iter().filter(|h| {
+          of_type(&h.path, self.ftype)
+            && seen.insert(h.path.to_lowercase())
+            && app_shortcut_stem(&h.path).is_none_or(|s| !app_names.contains(&s))
+        }) {
           self.rows.push(Row {
             kind: RKind::File,
             title: h.name.clone(),

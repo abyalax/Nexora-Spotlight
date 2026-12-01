@@ -75,11 +75,7 @@ pub unsafe extern "system" fn spot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LP
               return;
             }
             s.query.push(ch);
-            if matches!(s.mode, Mode::Search | Mode::Files) {
-              s.request_files();
-            }
-            s.rebuild_rows();
-            s.render();
+            s.query_changed();
           });
         }
         LRESULT(0)
@@ -94,6 +90,17 @@ pub unsafe extern "system" fn spot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LP
         }
         if vk == VK_ESCAPE.0 {
           let handled = with_spot(|s| {
+            if s.icon_edit.is_some() {
+              // First Esc clears what was typed, the second leaves the icon picker.
+              if s.query.is_empty() {
+                s.end_icon_edit();
+              } else {
+                s.query.clear();
+                s.rebuild_rows();
+                s.render();
+              }
+              return true;
+            }
             if s.editing.is_some() {
               s.finish_edit_key(false);
               return true;
@@ -123,12 +130,10 @@ pub unsafe extern "system" fn spot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LP
               return;
             }
             s.query.pop();
-            if matches!(s.mode, Mode::Search | Mode::Files) {
-              s.request_files();
-            }
-            s.rebuild_rows();
-            s.render();
+            s.query_changed();
           });
+        } else if vk == VK_F2.0 {
+          with_spot(|s| s.start_icon_edit());
         } else if vk == VK_TAB.0 {
           with_spot(|s| {
             if s.mode == Mode::Actions || s.mode == Mode::Search {
@@ -340,6 +345,24 @@ pub unsafe extern "system" fn spot_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LP
           close();
           perform(run);
         }
+        LRESULT(0)
+      }
+      WM_RBUTTONUP => {
+        let (x, y) = ((lp.0 as i16) as f32, ((lp.0 >> 16) as i16) as f32);
+        with_spot(|s| {
+          let row = s
+            .hits
+            .iter()
+            .find(|(r, k)| hit(*r, x, y) && matches!(k, HitKind::Row(_) | HitKind::Cell(_)))
+            .and_then(|(_, k)| match k {
+              HitKind::Row(i) | HitKind::Cell(i) => Some(*i),
+              _ => None,
+            });
+          if let Some(i) = row {
+            s.sel = i;
+            s.start_icon_edit();
+          }
+        });
         LRESULT(0)
       }
       WM_ACTIVATE => {

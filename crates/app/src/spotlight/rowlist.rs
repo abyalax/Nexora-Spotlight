@@ -86,10 +86,24 @@ impl Spot {
       let ic = 32.0 * d;
       let (icx, icy) = (22.0 * d + ic / 2.0, ry + (row_h - 2.0 * d) / 2.0);
       match &row.kind {
-        RKind::App | RKind::File => {
+        RKind::App | RKind::File | RKind::Icon => {
           if let Some(s) = self.icon_surface(&row.path, (ic * 2.0) as i32) {
             self.sprite(area, &s, icx - ic / 2.0, icy - ic / 2.0, ic, ic, 1.0);
           }
+        }
+        RKind::IconReset => {
+          self.rect(
+            area,
+            (icx - ic / 2.0, icy - ic / 2.0, ic, ic),
+            8.0 * d,
+            Color {
+              A: 60,
+              R: fg[0],
+              G: fg[1],
+              B: fg[2],
+            },
+          );
+          self.glyph(area, "\u{E7A7}", icx, icy, 17.0 * d, fg, 0.9);
         }
         RKind::Calc => {
           self.rect(

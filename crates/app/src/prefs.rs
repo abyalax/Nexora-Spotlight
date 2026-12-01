@@ -10,18 +10,42 @@ use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_APP};
 pub const WM_PREFS: u32 = WM_APP + 40;
 
 static CUR: Mutex<Option<Settings>> = Mutex::new(None);
+/// `browser=` from `settings.cfg`: the executable that opens web links, `None` for the Windows default browser. Kept
+/// here because `Settings` is `Copy`; written back by `update` so saving a setting does not drop it.
+static BROWSER: Mutex<Option<String>> = Mutex::new(None);
 static LISTENERS: Mutex<Vec<isize>> = Mutex::new(Vec::new());
 
 fn file() -> std::path::PathBuf {
   paths::config_dir().join("settings.cfg")
 }
 
+/// The `browser=` line of a settings file. `default`, `system` and an empty value mean the Windows default browser.
+pub fn browser_from(text: &str) -> Option<String> {
+  text.lines().find_map(|l| {
+    let (k, v) = l.split_once('=')?;
+    if k.trim() != "browser" {
+      return None;
+    }
+    let v = v.trim().trim_matches('"').trim();
+    (!v.is_empty() && !v.eq_ignore_ascii_case("default") && !v.eq_ignore_ascii_case("system")).then(|| v.to_string())
+  })
+}
+
+/// Applies what lives outside `Settings`: the icon pack switch, the icon choices and the browser.
+fn apply_runtime(text: &str, s: &Settings) {
+  let browser = browser_from(text);
+  spotlight_platform::launch::set_browser(browser.clone());
+  *BROWSER.lock().unwrap() = browser;
+  spotlight_platform::iconpack::configure(&paths::icons_dir(), s.icon_pack);
+  crate::iconedit::load();
+}
+
 pub fn init() {
-  let s = std::fs::read_to_string(file())
-    .map(|t| Settings::parse(&t))
-    .unwrap_or_default();
+  let text = std::fs::read_to_string(file()).unwrap_or_default();
+  let s = Settings::parse(&text);
   log::line("prefs", &format!("loaded: {s:?}"));
   *CUR.lock().unwrap() = Some(s);
+  apply_runtime(&text, &s);
 }
 
 pub fn get() -> Settings {
@@ -35,6 +59,7 @@ pub fn reload() {
     return;
   };
   let fresh = Settings::parse(&text);
+  apply_runtime(&text, &fresh);
   let changed = {
     let mut g = CUR.lock().unwrap();
     let changed = *g != Some(fresh);
@@ -68,7 +93,11 @@ pub fn update(f: impl FnOnce(&mut Settings)) {
   }
   *CUR.lock().unwrap() = Some(s);
   let _ = std::fs::create_dir_all(paths::config_dir());
-  if let Err(e) = std::fs::write(file(), s.serialize()) {
+  let mut text = s.serialize();
+  if let Some(b) = BROWSER.lock().unwrap().as_ref() {
+    text.push_str(&format!("browser={b}\n"));
+  }
+  if let Err(e) = std::fs::write(file(), text) {
     log::line("prefs", &format!("save failed: {e}"));
   }
   broadcast();
@@ -155,5 +184,19 @@ pub fn accent_c(a: u8) -> Color {
     R: c[0],
     G: c[1],
     B: c[2],
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::browser_from;
+
+  #[test]
+  fn browser_line_is_read_and_default_means_none() {
+    assert_eq!(browser_from("theme=dark\nbrowser=C:\\x\\helium.exe\n").as_deref(), Some("C:\\x\\helium.exe"));
+    assert_eq!(browser_from("browser=\"C:\\Program Files\\h\\h.exe\"\n").as_deref(), Some("C:\\Program Files\\h\\h.exe"));
+    assert_eq!(browser_from("browser=default\n"), None);
+    assert_eq!(browser_from("browser=\n"), None);
+    assert_eq!(browser_from("theme=dark\n"), None);
   }
 }

@@ -70,7 +70,7 @@ fn key(path: &str) -> String {
 }
 
 pub fn set_override(path: &str, image: Option<String>) {
-  let mut g = OVERRIDES.lock().unwrap();
+  let mut g = OVERRIDES.lock().unwrap_or_else(|e| e.into_inner());
   let m = g.get_or_insert_with(Default::default);
   match image {
     Some(i) => {
@@ -85,23 +85,56 @@ pub fn set_override(path: &str, image: Option<String>) {
 pub fn override_for(path: &str) -> Option<String> {
   OVERRIDES
     .lock()
-    .unwrap()
+    .unwrap_or_else(|e| e.into_inner())
     .as_ref()
     .and_then(|m| m.get(&key(path)).cloned())
+}
+
+/// Decoded pack and override images, kept for the whole process. Pack PNGs are large (hundreds of KB) and the
+/// panel is rebuilt every time it opens, so decoding each one again on every open would be the slowest part of it.
+static DECODED: std::sync::Mutex<Option<std::collections::HashMap<(String, u32), Bitmap>>> = std::sync::Mutex::new(None);
+const DECODED_MAX: usize = 256;
+
+/// Decodes an image file to fit `px`, from the process-wide cache when possible.
+pub fn load_image(path: &str, px: i32) -> Option<Bitmap> {
+  let key = (path.to_string(), px.max(1) as u32);
+  if let Some(b) = DECODED
+    .lock()
+    .unwrap_or_else(|e| e.into_inner())
+    .as_ref()
+    .and_then(|m| m.get(&key))
+  {
+    return Some(b.clone());
+  }
+  let b = crate::wic::decode_file_fit(path, key.1)?;
+  let mut g = DECODED.lock().unwrap_or_else(|e| e.into_inner());
+  let m = g.get_or_insert_with(Default::default);
+  if m.len() >= DECODED_MAX {
+    m.clear();
+  }
+  m.insert(key, b.clone());
+  Some(b)
 }
 
 pub fn is_themed(path: &str) -> bool {
   override_for(path).is_some() || crate::iconpack::lookup(path).is_some()
 }
 
+/// Forgets every override, for a reload of `icon_overrides.txt`.
+pub fn clear_overrides() {
+  if let Some(m) = OVERRIDES.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+    m.clear();
+  }
+}
+
 pub fn load(path: &str, px: i32) -> Option<Bitmap> {
   if let Some(img) = override_for(path)
-    && let Some(b) = crate::wic::decode_file_fit(&img, px as u32)
+    && let Some(b) = load_image(&img, px)
   {
     return Some(b);
   }
   if let Some(img) = crate::iconpack::lookup(path)
-    && let Some(b) = crate::wic::decode_file_fit(&img, px as u32)
+    && let Some(b) = load_image(&img, px)
   {
     return Some(b);
   }

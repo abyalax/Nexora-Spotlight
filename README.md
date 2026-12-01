@@ -14,6 +14,9 @@ A fast and lightweight launcher for Windows 11, written in Rust. It runs as a si
 - Built-in calculator, recent files with thumbnails, file-type filters and "Show More".
 - **Actions** with your own quick keys (stored in `actions.txt`).
 - Optional **clipboard history**, kept in memory only (last 8 hours).
+- **Icon pack** from `%APPDATA%\nexora\icons`: apps and files get a pack icon by loose name match (`Google Chrome`,
+  `chrome.exe` and `Chrome` all find the Chrome icon). **F2** or right click on an app changes its icon.
+- File search lists files **and folders**, never the same entry twice, and opens on the monitor the mouse is on.
 - One instance per config directory. A second launch with flags talks to the running instance.
 
 ## Hot keys
@@ -55,6 +58,8 @@ yet, so edit the file and run `nexora-spotlight.exe --reload` (or restart the ap
 | `icon_tint`           | 0-255                                            | 0         |
 | `icon_variant`        | 0 follow theme, 1 light, 2 dark                  | 0         |
 | `icon_plates`         | `true`, `false`                                  | `true`    |
+| `icon_pack`           | `true`, `false` (use the icon pack)              | `true`    |
+| `browser`             | `default`, or the path of a browser `.exe`       | `default` |
 | `clock_24h`           | `true`, `false`                                  | `true`    |
 | `clipboard_history`   | `true`, `false`                                  | `true`    |
 | `search_hotkey_mod`   | 0 none, 1 Alt, 2 Ctrl, 4 Shift, 8 Win            | 1         |
@@ -105,7 +110,35 @@ search_anim_speed=2
 
 After editing `settings.cfg`, run `nexora-spotlight.exe --reload` to apply changes without restarting.
 
-Optional files in the same folder: `actions.txt` (quick keys, `id=key` per line), `pins.txt` and `recents.txt` (app paths,
+### Icons
+
+The icon pack (`assets/icons`, ~35 MB of PNG) is **not built into the exe**. The installer copies it to
+`%APPDATA%\nexora\icons`; a portable or `cargo run` build copies it there on first start from an `icons` folder next
+to the exe or the repository's `assets\icons` (set `SPOTLIGHT_ICONS_SRC` to use another folder). Only the icons that
+are shown get decoded, and decoded icons are kept for the whole session.
+
+Every app and file icon is looked up in the pack first. Names are matched loosely (noise such as `icon`, `wShadow`,
+`Regular` is ignored, a shared vendor word like `Adobe` is not enough), and the Windows icon is used only when nothing
+in the pack is close. Windows tools map to fixed icons (`explorer.exe` -> Finder, `cmd.exe` -> Terminal ...), documents
+to their type icon, folders to a folder icon.
+
+**Change an icon:** select an app, press `F2` (or right click it), type part of an icon name or an image path, `Enter`.
+`Automatic icon` (first row) goes back to the match. `Esc` clears the text, a second `Esc` leaves. Choices are saved in
+`icon_overrides.txt`.
+
+### Web search and the browser
+
+Links open with the Windows default browser. If that is not the browser you use (for example Helium), set
+`browser=C:\path\to\your\browser.exe` in `settings.cfg` and run `--reload`; the link is then passed to that program
+as its argument. `launch` lines in `nexora-spotlight.log` show what was opened.
+
+### File search
+
+File search walks your user folder and lists files and folders. `search_exclude.txt` decides what it skips: folder
+names (`node_modules`, `build`, `.*` ...) and, with `*.ext` lines, file types. By default `*.exe *.dll *.py *.ts *.js
+*.html` are skipped. An `search_exclude.txt` from an older version gets those lines appended once.
+
+Optional files in the same folder: `actions.txt` (quick keys, `id=key` per line), `icon_overrides.txt` (written by F2), `pins.txt` and `recents.txt` (app paths,
 one per line, used for the suggestions row).
 
 ## Build

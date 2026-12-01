@@ -8,7 +8,7 @@ impl Spot {
   }
 
   pub(super) fn update_geometry(&mut self) {
-    let g = geo(self.dpi, self.screen);
+    let g = geo(self.dpi, self.screen, self.origin);
     self.geo = g;
     let _ = self.popup.set_rect(g.win.0, g.win.1, g.win.2, g.win.3);
     let idle: Rect = ((g.gw - g.ws) / 2.0, 0.0, g.ws, g.h);
@@ -124,6 +124,7 @@ impl Spot {
     self.pscroll = 0.0;
     self.more_open = false;
     self.ftype = None;
+    self.icon_edit = None;
     self.rebuild_rows();
   }
 
@@ -137,7 +138,7 @@ impl Spot {
   }
 
   pub(super) fn compact(&self) -> bool {
-    self.mode == Mode::Search && self.query.trim().is_empty()
+    self.mode == Mode::Search && self.query.trim().is_empty() && self.icon_edit.is_none()
   }
 
   pub(super) fn begin_morph(&mut self, mode: Mode) {

@@ -80,6 +80,64 @@ pub fn screen_size() -> (i32, i32) {
   }
 }
 
+/// A monitor in virtual-desktop coordinates. `dpi` is the scale factor (1.0 = 96 dpi), 0.0 when it is not known.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Display {
+  pub x: i32,
+  pub y: i32,
+  pub w: i32,
+  pub h: i32,
+  pub dpi: f32,
+}
+
+/// The monitor the mouse cursor is on, so the launcher opens where the user is working and not always on the primary
+/// display. Falls back to the primary display when the cursor or the monitor cannot be read.
+pub fn active_display() -> Display {
+  use windows::Win32::Foundation::POINT;
+  use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromPoint};
+  use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+  use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
+  let (pw, ph) = screen_size();
+  let primary = Display {
+    x: 0,
+    y: 0,
+    w: pw,
+    h: ph,
+    dpi: 0.0,
+  };
+  if std::env::var_os("SPOTLIGHT_SCREEN_FILE").is_some() {
+    return primary;
+  }
+  unsafe {
+    let mut pt = POINT::default();
+    if GetCursorPos(&mut pt).is_err() {
+      return primary;
+    }
+    let mon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+    let mut info = MONITORINFO {
+      cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+      ..Default::default()
+    };
+    if !GetMonitorInfoW(mon, &mut info).as_bool() {
+      return primary;
+    }
+    let r = info.rcMonitor;
+    let (mut dx, mut dy) = (96u32, 96u32);
+    let dpi = if GetDpiForMonitor(mon, MDT_EFFECTIVE_DPI, &mut dx, &mut dy).is_ok() {
+      dx.max(96) as f32 / 96.0
+    } else {
+      0.0
+    };
+    Display {
+      x: r.left,
+      y: r.top,
+      w: (r.right - r.left).max(1),
+      h: (r.bottom - r.top).max(1),
+      dpi,
+    }
+  }
+}
+
 pub fn apps_dark() -> bool {
   let mut v = 1u32;
   let mut size = 4u32;

@@ -28,6 +28,17 @@ pub fn instance_suffix() -> String {
   }
 }
 
+/// The icon pack (`%APPDATA%\nexora\icons`). The icons are not embedded in the exe: the installer, or the first run
+/// (see `iconseed`), copies them here, and the exe only reads from this folder.
+pub fn icons_dir() -> PathBuf {
+  config_dir().join("icons")
+}
+
+/// Per-app icon choices made with F2 (see `iconedit`).
+pub fn icon_overrides_file() -> PathBuf {
+  config_dir().join("icon_overrides.txt")
+}
+
 pub fn log() -> PathBuf {
   config_dir().join("nexora-spotlight.log")
 }

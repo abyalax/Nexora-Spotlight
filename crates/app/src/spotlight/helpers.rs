@@ -66,3 +66,21 @@ pub fn action_title(a: &model::ActionDef) -> String {
 pub fn action_glyph(_id: &str) -> (&'static str, [u8; 3]) {
   ("\u{E74D}", [255, 69, 58])
 }
+
+/// The last `n` characters of `s` (all of it when shorter). Very long input is drawn from its tail.
+pub fn tail_chars(s: &str, n: usize) -> &str {
+  let count = s.chars().count();
+  if count <= n {
+    return s;
+  }
+  let skip = count - n;
+  s.char_indices().nth(skip).map(|(i, _)| &s[i..]).unwrap_or(s)
+}
+
+/// Lower-case name of a shortcut or program file (`C:\x\Notepad++.lnk` -> `notepad++`), `None` for other files. A file
+/// search hit like that is the same thing as the app of that name, so it is not listed next to it.
+pub fn app_shortcut_stem(path: &str) -> Option<String> {
+  let file = path.rsplit(['\\', '/']).next()?;
+  let (stem, ext) = file.rsplit_once('.')?;
+  matches!(ext.to_ascii_lowercase().as_str(), "lnk" | "url" | "appref-ms" | "exe").then(|| stem.to_lowercase())
+}

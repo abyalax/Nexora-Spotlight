@@ -18,17 +18,71 @@ fn off_thread(job: impl FnOnce() + Send + 'static) {
   }
 }
 
+/// Browser executable chosen in `settings.cfg` (`browser=`); `None` means the Windows default browser.
+static BROWSER: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+pub fn set_browser(exe: Option<String>) {
+  *BROWSER.lock().unwrap_or_else(|e| e.into_inner()) = exe.filter(|e| !e.trim().is_empty());
+}
+
+pub fn browser() -> Option<String> {
+  BROWSER.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// True for `http(s)://`, `mailto:` and `ftp://` targets. Their `?query` is part of the address.
+pub fn is_url(target: &str) -> bool {
+  let t = target.trim_start().to_ascii_lowercase();
+  ["http://", "https://", "mailto:", "ftp://"].iter().any(|p| t.starts_with(p))
+}
+
+/// What `ShellExecute` is given: URLs are passed through untouched; for everything else (`shell:AppsFolder\..`
+/// monikers, file paths) a trailing `?extra` suffix added by the app list is cut off.
+pub fn target_of(path: &str) -> String {
+  if is_url(path) {
+    path.trim().to_string()
+  } else {
+    path.split('?').next().unwrap_or(path).to_string()
+  }
+}
+
+fn shell_open(file: &str, params: Option<&str>) -> bool {
+  let r = unsafe {
+    match params {
+      Some(p) => ShellExecuteW(
+        None,
+        w!("open"),
+        &HSTRING::from(file),
+        &HSTRING::from(p),
+        None,
+        SW_SHOWNORMAL,
+      ),
+      None => ShellExecuteW(None, w!("open"), &HSTRING::from(file), None, None, SW_SHOWNORMAL),
+    }
+  };
+  let ok = (r.0 as isize) > 32;
+  if !ok {
+    crate::log::line("launch", &format!("ShellExecute failed ({}) for {file}", r.0 as isize));
+  }
+  ok
+}
+
 pub fn open(path: &str) {
-  let path = path.split('?').next().unwrap_or(path).to_string();
-  off_thread(move || unsafe {
-    ShellExecuteW(
-      None,
-      w!("open"),
-      &HSTRING::from(path.as_str()),
-      None,
-      None,
-      SW_SHOWNORMAL,
-    );
+  let target = target_of(path);
+  crate::log::line("launch", &format!("open {target}"));
+  off_thread(move || {
+    if is_url(&target) {
+      // A configured browser gets the URL as its argument; otherwise (or when that fails) the default handler does.
+      if let Some(exe) = browser()
+        && shell_open(&exe, Some(&format!("\"{target}\"")))
+      {
+        return;
+      }
+      if !shell_open(&target, None) {
+        shell_open("rundll32.exe", Some(&format!("url.dll,FileProtocolHandler {target}")));
+      }
+    } else {
+      shell_open(&target, None);
+    }
   });
 }
 
@@ -62,7 +116,17 @@ fn system_tool(file: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-  use super::system_tool;
+  use super::{is_url, system_tool, target_of};
+
+  #[test]
+  fn urls_keep_their_query_but_app_paths_lose_the_suffix() {
+    let u = "https://www.google.com/search?q=rust+lang";
+    assert!(is_url(u));
+    assert_eq!(target_of(u), u);
+    assert_eq!(target_of("shell:AppsFolder\\X!App?extra"), "shell:AppsFolder\\X!App");
+    assert_eq!(target_of("C:\\a\\b.exe"), "C:\\a\\b.exe");
+    assert!(!is_url("C:\\x\\https.txt"));
+  }
 
   #[test]
   fn bare_tools_resolve_to_system32() {

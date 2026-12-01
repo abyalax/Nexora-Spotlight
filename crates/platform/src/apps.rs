@@ -120,7 +120,9 @@ fn load() -> Vec<App> {
       .filter(|a| !start_names.contains(&a.name.to_lowercase())),
   );
   out.sort_by_key(|a| a.name.to_lowercase());
-  out.dedup_by(|a, b| a.path == b.path);
+  // Sorted by name, so equal names are neighbours: the same app listed twice (Start Menu and Desktop, or two
+  // shortcuts to one program) shows up once.
+  out.dedup_by(|a, b| a.path == b.path || a.name.eq_ignore_ascii_case(&b.name));
   out
 }
 
@@ -134,6 +136,8 @@ pub fn refresh(notify: impl Fn() + Send + 'static) {
     }
     let list = load();
     crate::log::line("apps", &format!("index: {} apps", list.len()));
+    // The icon pack matches on display names ("Google Chrome"), not only on file names ("chrome.exe").
+    crate::iconpack::set_app_names(list.iter().map(|a| (a.path.as_str(), a.name.as_str())));
     *CACHE.lock().unwrap_or_else(|e| e.into_inner()) = Some(list);
     LOADING.store(false, std::sync::atomic::Ordering::Release);
     notify();

@@ -216,7 +216,9 @@ pub fn finish_closing() {
 }
 
 pub(super) fn create(comp: &Compositor, mode: Mode) -> windows_core::Result<Box<Spot>> {
-  let screen = sys::screen_size();
+  // The monitor under the mouse cursor, not always the primary one.
+  let disp = sys::active_display();
+  let (screen, origin) = ((disp.w, disp.h), (disp.x, disp.y));
   let glass = prefs::search_glass((10.0, 10.0), 27.0);
   let mut popup = Popup::new_with(
     comp,
@@ -226,7 +228,11 @@ pub(super) fn create(comp: &Compositor, mode: Mode) -> windows_core::Result<Box<
     glass,
     true,
   )?;
-  let dpi = unsafe { GetDpiForWindow(popup.hwnd) }.max(96) as f32 / 96.0;
+  let dpi = if disp.dpi >= 1.0 {
+    disp.dpi
+  } else {
+    unsafe { GetDpiForWindow(popup.hwnd) }.max(96) as f32 / 96.0
+  };
   let tier = {
     let c = sys::conditions();
     if !c.transparency || c.battery_saver || c.remote_session {
@@ -236,7 +242,7 @@ pub(super) fn create(comp: &Compositor, mode: Mode) -> windows_core::Result<Box<
     }
   };
   let _ = popup.panel.set_tier(tier);
-  let g = geo(dpi, screen);
+  let g = geo(dpi, screen, origin);
   popup.set_rect(g.win.0, g.win.1, g.win.2, g.win.3)?;
   let idle: Rect = ((g.gw - g.ws) / 2.0, 0.0, g.ws, g.h);
   popup.panel.set_rect(idle.0, idle.1, idle.2, idle.3)?;
@@ -260,6 +266,7 @@ pub(super) fn create(comp: &Compositor, mode: Mode) -> windows_core::Result<Box<
     comp: comp.clone(),
     dpi,
     screen,
+    origin,
     mode: Mode::Search,
     query: String::new(),
     rows: vec![],
@@ -301,6 +308,7 @@ pub(super) fn create(comp: &Compositor, mode: Mode) -> windows_core::Result<Box<
     headers: vec![],
     morphing: false,
     ftype: None,
+    icon_edit: None,
   });
   s.set_region(idle);
   Ok(s)

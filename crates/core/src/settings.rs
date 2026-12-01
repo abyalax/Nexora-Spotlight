@@ -142,6 +142,8 @@ pub struct Settings {
   pub icon_variant: u8,
   /// Draw a plate behind app icons.
   pub icon_plates: bool,
+  /// Use the icon pack in `%APPDATA%\nexora\icons` instead of the Windows icons when it has a close match.
+  pub icon_pack: bool,
   pub clock_24h: bool,
   pub clipboard_history: bool,
   /// 0 = none, 1 = Alt, 2 = Ctrl, 4 = Shift, 8 = Win.
@@ -170,6 +172,7 @@ impl Default for Settings {
       icon_tint: 0,
       icon_variant: 0,
       icon_plates: true,
+      icon_pack: true,
       clock_24h: true,
       clipboard_history: true,
       search_hotkey_mod: 1,
@@ -219,6 +222,7 @@ impl Settings {
         "icon_tint" => s.icon_tint = parse_num(value, 0, 255).map_or(s.icon_tint, |n| n as u8),
         "icon_variant" => s.icon_variant = parse_num(value, 0, 2).map_or(s.icon_variant, |n| n as u8),
         "icon_plates" => s.icon_plates = parse_bool(value).unwrap_or(s.icon_plates),
+        "icon_pack" => s.icon_pack = parse_bool(value).unwrap_or(s.icon_pack),
         "clock_24h" => s.clock_24h = parse_bool(value).unwrap_or(s.clock_24h),
         "clipboard_history" => s.clipboard_history = parse_bool(value).unwrap_or(s.clipboard_history),
         "search_hotkey_mod" => {
@@ -259,6 +263,7 @@ impl Settings {
     put("icon_tint", self.icon_tint.to_string());
     put("icon_variant", self.icon_variant.to_string());
     put("icon_plates", self.icon_plates.to_string());
+    put("icon_pack", self.icon_pack.to_string());
     put("clock_24h", self.clock_24h.to_string());
     put("clipboard_history", self.clipboard_history.to_string());
     put("search_hotkey_mod", self.search_hotkey_mod.to_string());
@@ -404,6 +409,14 @@ mod tests {
   fn accent_clamps_to_palette_and_keeps_follow_system() {
     assert_eq!(Settings::parse("accent=9\n").accent, 7);
     assert_eq!(Settings::parse("accent=255\n").accent, ACCENT_MULTI);
+  }
+
+  #[test]
+  fn icon_pack_defaults_on_and_can_be_switched_off() {
+    assert!(Settings::default().icon_pack);
+    let s = Settings::parse("icon_pack=false\n");
+    assert!(!s.icon_pack);
+    assert!(!Settings::parse(&s.serialize()).icon_pack);
   }
 
   #[test]

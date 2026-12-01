@@ -8,4 +8,4 @@ pub mod shared;
 
 // Short paths used by the app and platform crates.
 pub use launchpad::{categories as appcat, search, spotlight};
-pub use shared::{iconplate, symbols};
+pub use shared::{iconmap, iconplate, symbols};

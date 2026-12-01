@@ -70,10 +70,11 @@ impl Spot {
       self.text(content, &key, r.0 + 7.0 * d, cy, kpx, 500, fg, 0.65, kw);
       avail -= kw + 12.0 * d;
     }
+    let (caret_w, caret_h) = ((2.0 * d).round().max(1.0), (21.0 * d * 1.3).round());
     self.text(
       content,
       &label,
-      t.0 + 52.0 * d,
+      t.0 + 52.0 * d + caret_w + 3.0 * d,
       cy,
       (16.0 * d).round() as i32,
       400,
@@ -81,6 +82,7 @@ impl Spot {
       0.5,
       avail,
     );
+    self.caret(content, t.0 + 52.0 * d, cy, caret_h, caret_w, fg);
 
     let side = self.side.clone();
     if self.buttons {
@@ -180,30 +182,44 @@ impl Spot {
     let px = (21.0 * d).round() as i32;
     let tx = 52.0 * d;
     let right_pad = 70.0 * d;
+    let avail = (w - tx - right_pad).max(40.0 * d);
+    let (caret_w, caret_h) = ((2.0 * d).round().max(1.0), (px as f32 * 1.3).round());
     if self.query.is_empty() {
-      self.text(&body, self.mode.title(), tx, cy, px, 400, fg, 0.5, w - tx - right_pad);
+      let title = self.placeholder();
+      self.text(&body, &title, tx + caret_w + 3.0 * d, cy, px, 400, fg, 0.5, avail - caret_w - 3.0 * d);
+      self.caret(&body, tx, cy, caret_h, caret_w, fg);
     } else {
-      let q = self.query.clone();
-      let qw = self.text(&body, &q, tx, cy, px, 400, fg, 1.0, w - tx - right_pad - 90.0 * d);
-      if self.mode == Mode::Search && !self.rows.is_empty() {
-        let open = format!("\u{2014} {}", "Open");
-        self.text(
-          &body,
-          &open,
-          tx + qw + 8.0 * d,
-          cy,
-          (16.0 * d).round() as i32,
-          400,
-          fg,
-          0.42,
-          160.0 * d,
-        );
+      // The input is drawn in full inside a clipped lane and pushed left by however much it overflows, so the end of
+      // what is being typed (and the caret) always stays in view instead of being cut off by the right edge.
+      let q = super::tail_chars(&self.query, 400).to_string();
+      let tw = self.text_w(&q, px, 400);
+      let over = (tw + caret_w + 3.0 * d - avail).max(0.0);
+      if let Ok(lane) = self.comp.CreateContainerVisual() {
+        let _ = lane.SetOffset(Vector3 { X: tx, Y: 0.0, Z: 0.0 });
+        let _ = lane.SetSize(Vector2 { X: avail, Y: g.h });
+        if let Ok(c) = self.comp.CreateInsetClip() {
+          let _ = lane.SetClip(&c);
+        }
+        let _ = body.Children().and_then(|k| k.InsertAtTop(&lane));
+        self.text(&lane, &q, -over, cy, px, 400, fg, 1.0, tw + 64.0);
+        self.caret(&lane, tw - over + 1.0 * d, cy, caret_h, caret_w, fg);
+      }
+      let open = format!("\u{2014} {}", "Open");
+      let hpx = (16.0 * d).round() as i32;
+      let hw = self.text_w(&open, hpx, 400);
+      if self.mode == Mode::Search
+        && self.icon_edit.is_none()
+        && !self.rows.is_empty()
+        && over <= 0.0
+        && tw + caret_w + 8.0 * d + hw <= avail
+      {
+        self.text(&body, &open, tx + tw + caret_w + 8.0 * d, cy, hpx, 400, fg, 0.42, 160.0 * d);
       }
     }
     let has_more = matches!(self.mode, Mode::Apps | Mode::Clipboard);
     if self.mode == Mode::Search {
       if let Some(row) = self.rows.get(self.sel).cloned()
-        && matches!(row.kind, RKind::App | RKind::File)
+        && matches!(row.kind, RKind::App | RKind::File | RKind::Icon)
         && let Some(s) = self.icon_surface(&row.path, (64.0 * d) as i32)
       {
         self.sprite(&body, &s, w - 52.0 * d, cy - 16.0 * d, 32.0 * d, 32.0 * d, 1.0);

@@ -25,7 +25,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
   GetKeyState, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, RegisterHotKey, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
-  UnregisterHotKey, VK_BACK, VK_CONTROL, VK_DOWN, VK_ESCAPE, VK_LEFT, VK_RETURN, VK_RIGHT, VK_TAB, VK_UP,
+  UnregisterHotKey, VK_BACK, VK_CONTROL, VK_DOWN, VK_ESCAPE, VK_F2, VK_LEFT, VK_RETURN, VK_RIGHT, VK_TAB, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::w;
@@ -38,6 +38,7 @@ mod frame;
 mod geometry;
 mod grid;
 mod helpers;
+mod iconpick;
 mod lifecycle;
 mod procs;
 mod rowlist;
@@ -45,7 +46,7 @@ mod rows_data;
 
 pub use self::actions::{clip_time, ctrl_down, perform};
 pub use self::helpers::{
-  action_glyph, action_title, exclude_file, hit, quick_file, recolor, spring, union, url_encode,
+  action_glyph, action_title, app_shortcut_stem, exclude_file, hit, quick_file, recolor, spring, tail_chars, union, url_encode,
 };
 pub use self::lifecycle::{close, finish_closing, init, init_tray, run_command, shutdown, toggle, toggle_mode};
 pub use self::procs::{ctl_proc, spot_proc};
@@ -60,6 +61,8 @@ const T_FINISH: usize = 9;
 const HOTKEY_ID: i32 = 0xAB01;
 const HOTKEY_APPS: i32 = 0xAB02;
 const COLS: usize = 5;
+/// Rows of the icon picker carry their image file as `img:<path>`; `icon_surface` loads those as plain images.
+const RAW_PREFIX: &str = "img:";
 const FTYPES: [(&str, &[&str]); 4] = [
   (
     "Gambar",
@@ -98,6 +101,19 @@ enum RKind {
   Action(usize),
   File,
   Clip,
+  /// A pack image, or a typed image path, offered by the icon picker (F2).
+  Icon,
+  /// "Automatic icon" row of the icon picker.
+  IconReset,
+}
+
+/// The app whose icon is being picked (F2 / right click) and where to return afterwards.
+#[derive(Clone)]
+struct IconEdit {
+  path: String,
+  name: String,
+  prev_mode: Mode,
+  prev_query: String,
 }
 
 #[derive(Clone)]
@@ -137,6 +153,8 @@ struct Spot {
   comp: Compositor,
   dpi: f32,
   screen: (i32, i32),
+  /// Top-left corner of the monitor the panel opened on (virtual-desktop coordinates).
+  origin: (i32, i32),
   mode: Mode,
   query: String,
   rows: Vec<Row>,
@@ -178,6 +196,7 @@ struct Spot {
   headers: Vec<(usize, String)>,
   morphing: bool,
   ftype: Option<usize>,
+  icon_edit: Option<IconEdit>,
 }
 
 #[derive(Clone, Copy)]
@@ -192,7 +211,7 @@ struct Geo {
   win: (i32, i32, i32, i32),
 }
 
-fn geo(dpi: f32, screen: (i32, i32)) -> Geo {
+fn geo(dpi: f32, screen: (i32, i32), origin: (i32, i32)) -> Geo {
   let scale = crate::prefs::search_scale();
   let d = dpi * scale;
   let (sw, sh) = (screen.0 as f32, screen.1 as f32);
@@ -213,8 +232,8 @@ fn geo(dpi: f32, screen: (i32, i32)) -> Geo {
     gw,
     max_h,
     win: (
-      ((sw - gw) / 2.0).round() as i32,
-      top as i32,
+      ((sw - gw) / 2.0).round() as i32 + origin.0,
+      top as i32 + origin.1,
       gw.ceil() as i32,
       max_h.ceil() as i32,
     ),

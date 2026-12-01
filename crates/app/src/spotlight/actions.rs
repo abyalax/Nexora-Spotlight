@@ -2,12 +2,16 @@ use super::*;
 
 impl Spot {
   pub(super) fn take_run(&mut self) -> Run {
+    if self.icon_edit.is_some() {
+      self.apply_icon_choice();
+      return Run::Nothing;
+    }
     let Some(r) = self.rows.get(self.sel).cloned() else {
       return Run::Nothing;
     };
     match r.kind {
       RKind::App | RKind::Web | RKind::File => Run::Open(r.path),
-      RKind::Calc => Run::Nothing,
+      RKind::Calc | RKind::Icon | RKind::IconReset => Run::Nothing,
       RKind::Action(i) => Run::Action(ACTIONS[i].id),
       RKind::Clip => Run::Copy(r.path),
     }

@@ -8,8 +8,24 @@ pub struct Hit {
   pub is_dir: bool,
 }
 
+/// Marker line of the current default rules. A `search_exclude.txt` written by an older build lacks it and gets the
+/// new file-type rules appended once (see [`ExcludeRules::upgrade_text`]), so its own edits are kept.
+pub const DEFAULTS_MARKER: &str = "# defaults: 2";
+
+/// File types skipped by default. Appended to older exclude files by [`ExcludeRules::upgrade_text`].
+const DEFAULT_FILE_RULES: &str = "\
+# File types that file search skips (write `*.ext`, one per line). Delete a line to search that type again.
+*.exe
+*.dll
+*.py
+*.ts
+*.js
+*.html
+";
+
 /// Seeded into the config directory the first time a search runs, so the user has something to edit.
 pub const DEFAULT_EXCLUDE_TEXT: &str = "\
+# defaults: 2
 # Folders that file search never enters (one rule per line, matched against the folder name, case-insensitive).
 # `*` works at the start or end of a rule: `.*` skips every hidden folder (.git, .venv, .cache ...), `*_cache` skips
 # every folder ending in _cache. Lines starting with `#` are comments. Edits apply to the next search.
@@ -24,6 +40,14 @@ __pycache__
 AppData
 $RECYCLE.BIN
 System Volume Information
+
+# File types that file search skips (write `*.ext`, one per line). Delete a line to search that type again.
+*.exe
+*.dll
+*.py
+*.ts
+*.js
+*.html
 ";
 
 /// Folder-name rules that decide which directories the recursive search skips.
@@ -32,6 +56,8 @@ pub struct ExcludeRules {
   names: Vec<String>,
   prefixes: Vec<String>,
   suffixes: Vec<String>,
+  /// File extensions without the dot, from `*.ext` rules.
+  exts: Vec<String>,
 }
 
 impl ExcludeRules {
@@ -49,7 +75,12 @@ impl ExcludeRules {
       if rule.is_empty() || rule.starts_with('#') || rule.chars().all(|c| c == '*') {
         continue;
       }
-      if let Some(prefix) = rule.strip_suffix('*') {
+      if let Some(ext) = rule.strip_prefix("*.")
+        && !ext.is_empty()
+        && ext.chars().all(|c| c.is_ascii_alphanumeric())
+      {
+        rules.exts.push(ext.to_string());
+      } else if let Some(prefix) = rule.strip_suffix('*') {
         rules.prefixes.push(prefix.to_string());
       } else if let Some(suffix) = rule.strip_prefix('*') {
         rules.suffixes.push(suffix.to_string());
@@ -65,11 +96,31 @@ impl ExcludeRules {
     Self::parse(DEFAULT_EXCLUDE_TEXT)
   }
 
-  /// Reads the exclude file at `path`. A missing file is created from the defaults; an unreadable one falls back to
-  /// the defaults without touching it.
+  /// The text of an exclude file written by an older build, with the current file-type rules appended once. Returns
+  /// `None` when the file already carries [`DEFAULTS_MARKER`]. Nothing the user wrote is removed or reordered.
+  pub fn upgrade_text(text: &str) -> Option<String> {
+    if text.lines().any(|l| l.trim() == DEFAULTS_MARKER) {
+      return None;
+    }
+    let mut out = text.trim_end().to_string();
+    out.push_str("\n\n");
+    out.push_str(DEFAULTS_MARKER);
+    out.push('\n');
+    out.push_str(DEFAULT_FILE_RULES);
+    Some(out)
+  }
+
+  /// Reads the exclude file at `path`. A missing file is created from the defaults; a file from an older build gets
+  /// the new file-type rules appended once; an unreadable one falls back to the defaults without touching it.
   pub fn load_or_seed(path: &Path) -> Self {
     match std::fs::read_to_string(path) {
-      Ok(text) => Self::parse(&text),
+      Ok(text) => match Self::upgrade_text(&text) {
+        Some(up) => {
+          let _ = std::fs::write(path, &up);
+          Self::parse(&up)
+        }
+        None => Self::parse(&text),
+      },
       Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
         if let Some(dir) = path.parent() {
           let _ = std::fs::create_dir_all(dir);
@@ -78,6 +129,20 @@ impl ExcludeRules {
         Self::builtin()
       }
       Err(_) => Self::builtin(),
+    }
+  }
+
+  /// True when `file_name` has an extension named by a `*.ext` rule (case-insensitive).
+  pub fn is_file_excluded(&self, file_name: &str) -> bool {
+    if self.exts.is_empty() {
+      return false;
+    }
+    match file_name.rsplit_once('.') {
+      Some((stem, ext)) if !stem.is_empty() => {
+        let ext = ext.to_lowercase();
+        self.exts.contains(&ext)
+      }
+      _ => false,
     }
   }
 
@@ -104,7 +169,8 @@ fn matches(words: &[String], name: &str) -> bool {
   words.iter().all(|w| n.contains(w.as_str()))
 }
 
-/// Breadth-first, so shallow files are found first. Returns files only: folders are walked but never listed.
+/// Breadth-first, so shallow entries are found first. Returns files and folders whose name contains every word of
+/// the query; folders that the exclude rules skip are neither entered nor listed, and no path is returned twice.
 /// Stops at `budget` or after `max_visited` entries, whichever comes first.
 pub fn search_in(
   roots: &[PathBuf],
@@ -120,6 +186,7 @@ pub fn search_in(
   }
   let start = Instant::now();
   let mut found: Vec<Hit> = Vec::new();
+  let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
   let mut visited = 0usize;
   let mut queue: std::collections::VecDeque<PathBuf> = roots.iter().cloned().collect();
   while let Some(dir) = queue.pop_front() {
@@ -133,16 +200,18 @@ pub fn search_in(
       visited += 1;
       let name = e.file_name().to_string_lossy().to_string();
       let Ok(ft) = e.file_type() else { continue };
-      if ft.is_dir() {
-        if !rules.is_excluded(&name) {
-          queue.push_back(e.path());
+      let is_dir = ft.is_dir();
+      if is_dir && rules.is_excluded(&name) {
+        continue;
+      }
+      if is_dir {
+        queue.push_back(e.path());
+      }
+      if matches(&words, &name) && (is_dir || !rules.is_file_excluded(&name)) {
+        let path = e.path().to_string_lossy().to_string();
+        if seen.insert(path.to_lowercase()) {
+          found.push(Hit { name, path, is_dir });
         }
-      } else if matches(&words, &name) {
-        found.push(Hit {
-          name,
-          path: e.path().to_string_lossy().to_string(),
-          is_dir: false,
-        });
       }
     }
   }
@@ -206,21 +275,40 @@ mod tests {
   }
 
   #[test]
-  fn lists_files_only_never_folders() {
-    let base = tmp("files-only");
+  fn lists_folders_and_files_and_never_an_excluded_folder() {
+    let base = tmp("folders");
     std::fs::create_dir_all(base.join("budget")).unwrap();
+    std::fs::create_dir_all(base.join("node_modules/budget-lib")).unwrap();
     std::fs::write(base.join("budget/budget.xlsx"), b"x").unwrap();
     let hits = search_in(
       std::slice::from_ref(&base),
       "budget",
-      &ExcludeRules::none(),
+      &ExcludeRules::builtin(),
       Duration::from_secs(2),
       10,
       1000,
     );
-    assert_eq!(hits.len(), 1);
-    assert!(!hits[0].is_dir);
-    assert_eq!(hits[0].name, "budget.xlsx");
+    assert_eq!(hits.len(), 2, "{hits:?}");
+    assert!(hits.iter().any(|h| h.is_dir && h.name == "budget"));
+    assert!(hits.iter().any(|h| !h.is_dir && h.name == "budget.xlsx"));
+    assert!(hits.iter().all(|h| !h.path.contains("node_modules")));
+    let _ = std::fs::remove_dir_all(&base);
+  }
+
+  #[test]
+  fn the_same_path_is_never_listed_twice() {
+    let base = tmp("dupes");
+    std::fs::create_dir_all(base.join("Report")).unwrap();
+    std::fs::write(base.join("Report/report.txt"), b"x").unwrap();
+    // Overlapping roots (a folder and its parent) walk the same entries twice.
+    let roots = [base.clone(), base.join("Report"), base.clone()];
+    let hits = search_in(&roots, "report", &ExcludeRules::none(), Duration::from_secs(2), 10, 1000);
+    let mut paths: Vec<String> = hits.iter().map(|h| h.path.to_lowercase()).collect();
+    let n = paths.len();
+    paths.sort();
+    paths.dedup();
+    assert_eq!(paths.len(), n, "{hits:?}");
+    assert_eq!(n, 2);
     let _ = std::fs::remove_dir_all(&base);
   }
 
@@ -229,7 +317,7 @@ mod tests {
     let base = tmp("exclude");
     for d in ["node_modules/zzz", ".venv/lib", "proj/build", "proj/src"] {
       std::fs::create_dir_all(base.join(d)).unwrap();
-      std::fs::write(base.join(d).join("final report.js"), b"x").unwrap();
+      std::fs::write(base.join(d).join("final report.txt"), b"x").unwrap();
     }
     let hits = search_in(
       std::slice::from_ref(&base),
@@ -294,5 +382,67 @@ mod tests {
     let r = ExcludeRules::load_or_seed(&file);
     assert!(r.is_excluded("only_me") && !r.is_excluded("node_modules"));
     let _ = std::fs::remove_dir_all(&base);
+  }
+
+  #[test]
+  fn default_file_types_are_skipped_but_documents_are_not() {
+    let r = ExcludeRules::builtin();
+    for f in ["a.exe", "B.DLL", "script.py", "app.ts", "main.js", "index.html"] {
+      assert!(r.is_file_excluded(f), "{f} should be excluded by default");
+    }
+    for f in ["report.pdf", "notes.txt", "thesis.docx", "photo.png", "exe", ".js", "dll.txt"] {
+      assert!(!r.is_file_excluded(f), "{f} should still be searchable");
+    }
+    assert!(!ExcludeRules::none().is_file_excluded("a.exe"));
+    // `*.ext` is a file rule, it must not turn into a folder-suffix rule.
+    assert!(!r.is_excluded("v1.exe"));
+  }
+
+  #[test]
+  fn search_skips_excluded_file_types() {
+    let base = tmp("types");
+    for f in ["final report.txt", "final report.exe", "final report.html", "final report.py"] {
+      std::fs::write(base.join(f), b"x").unwrap();
+    }
+    let hits = search_in(
+      std::slice::from_ref(&base),
+      "final report",
+      &ExcludeRules::builtin(),
+      Duration::from_secs(2),
+      10,
+      1000,
+    );
+    assert_eq!(hits.len(), 1, "{hits:?}");
+    assert_eq!(hits[0].name, "final report.txt");
+    let _ = std::fs::remove_dir_all(&base);
+  }
+
+  #[test]
+  fn old_exclude_file_is_upgraded_once_and_keeps_user_rules() {
+    let old = "# mine\nnode_modules\nmy_private\n";
+    let up = ExcludeRules::upgrade_text(old).expect("old file has no marker");
+    assert!(up.starts_with("# mine\nnode_modules\nmy_private"));
+    assert!(ExcludeRules::upgrade_text(&up).is_none(), "second pass changes nothing");
+    let r = ExcludeRules::parse(&up);
+    assert!(r.is_excluded("my_private") && r.is_file_excluded("x.dll"));
+    // Removing a default line after the upgrade sticks.
+    let edited = up.replace("*.html\n", "");
+    assert!(ExcludeRules::upgrade_text(&edited).is_none());
+    assert!(!ExcludeRules::parse(&edited).is_file_excluded("a.html"));
+
+    let base = tmp("upgrade");
+    let file = base.join("search_exclude.txt");
+    std::fs::write(&file, old).unwrap();
+    let r = ExcludeRules::load_or_seed(&file);
+    assert!(r.is_file_excluded("a.js") && r.is_excluded("my_private"));
+    assert!(std::fs::read_to_string(&file).unwrap().contains(DEFAULTS_MARKER));
+    let _ = std::fs::remove_dir_all(&base);
+  }
+
+  #[test]
+  fn seeded_text_and_upgrade_text_define_the_same_file_types() {
+    let seeded = ExcludeRules::builtin();
+    let upgraded = ExcludeRules::parse(&ExcludeRules::upgrade_text("").unwrap());
+    assert_eq!(seeded.exts, upgraded.exts);
   }
 }
