@@ -169,8 +169,12 @@ fn matches(words: &[String], name: &str) -> bool {
   words.iter().all(|w| n.contains(w.as_str()))
 }
 
+/// Folder hits kept while walking. Folders never stop the walk early, so they cannot crowd out files.
+const MAX_DIR_HITS: usize = 32;
+
 /// Breadth-first, so shallow entries are found first. Returns files and folders whose name contains every word of
 /// the query; folders that the exclude rules skip are neither entered nor listed, and no path is returned twice.
+/// Files come first; at most one folder (the best match) is returned, and it sits at the very top.
 /// Stops at `budget` or after `max_visited` entries, whichever comes first.
 pub fn search_in(
   roots: &[PathBuf],
@@ -199,12 +203,13 @@ pub fn search_in_cancellable(
     return vec![];
   }
   let start = Instant::now();
-  let mut found: Vec<Hit> = Vec::new();
+  let mut files: Vec<Hit> = Vec::new();
+  let mut dirs: Vec<Hit> = Vec::new();
   let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
   let mut visited = 0usize;
   let mut queue: std::collections::VecDeque<PathBuf> = roots.iter().cloned().collect();
   while let Some(dir) = queue.pop_front() {
-    if start.elapsed() > budget || visited > max_visited || found.len() >= limit * 6 || cancelled() {
+    if start.elapsed() > budget || visited > max_visited || files.len() >= limit * 6 || cancelled() {
       break;
     }
     let Ok(rd) = std::fs::read_dir(&dir) else {
@@ -227,16 +232,27 @@ pub fn search_in_cancellable(
         }
         let path = e.path().to_string_lossy().to_string();
         if seen.insert(path.to_lowercase()) {
-          found.push(Hit { name, path, is_dir });
+          if is_dir {
+            if dirs.len() < MAX_DIR_HITS {
+              dirs.push(Hit { name, path, is_dir });
+            }
+          } else {
+            files.push(Hit { name, path, is_dir });
+          }
         }
       }
     }
   }
   let q = words[0].clone();
-  found.sort_by_key(|h| {
+  let rank = |h: &Hit| {
     let n = h.name.to_lowercase();
     (!n.starts_with(&q), n.len())
-  });
+  };
+  files.sort_by_key(rank);
+  dirs.sort_by_key(rank);
+  dirs.truncate(1);
+  let mut found = dirs;
+  found.extend(files);
   found.truncate(limit);
   found
 }
@@ -313,6 +329,41 @@ mod tests {
     assert!(hits.iter().any(|h| h.is_dir && h.name == "budget"));
     assert!(hits.iter().any(|h| !h.is_dir && h.name == "budget.xlsx"));
     assert!(hits.iter().all(|h| !h.path.contains("node_modules")));
+    let _ = std::fs::remove_dir_all(&base);
+  }
+
+  #[test]
+  fn files_win_over_folders_and_only_one_folder_leads() {
+    let base = tmp("order");
+    for d in ["Draft", "Draft Archive", "Draft Old", "docs/Draft Backup"] {
+      std::fs::create_dir_all(base.join(d)).unwrap();
+    }
+    for f in ["Draft thesis.docx", "Draft notes.docx", "docs/Draft letter.doc"] {
+      std::fs::write(base.join(f), b"x").unwrap();
+    }
+    let hits = search_in(
+      std::slice::from_ref(&base),
+      "draft",
+      &ExcludeRules::none(),
+      Duration::from_secs(2),
+      10,
+      1000,
+    );
+    assert!(hits[0].is_dir && hits[0].name == "Draft", "{hits:?}");
+    assert_eq!(hits.iter().filter(|h| h.is_dir).count(), 1, "{hits:?}");
+    assert_eq!(hits.len(), 4, "one folder and all three files: {hits:?}");
+    assert!(hits[1..].iter().all(|h| !h.is_dir));
+    // Many matching folders must not push the files out of a small limit.
+    let tight = search_in(
+      std::slice::from_ref(&base),
+      "draft",
+      &ExcludeRules::none(),
+      Duration::from_secs(2),
+      2,
+      1000,
+    );
+    assert_eq!(tight.len(), 2);
+    assert!(tight[0].is_dir && !tight[1].is_dir, "{tight:?}");
     let _ = std::fs::remove_dir_all(&base);
   }
 

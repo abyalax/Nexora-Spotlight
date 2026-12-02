@@ -1,5 +1,5 @@
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::DataExchange::{
   AddClipboardFormatListener, CloseClipboard, EmptyClipboard, GetClipboardData, IsClipboardFormatAvailable,
@@ -14,6 +14,10 @@ const CF_UNICODETEXT: u32 = 13;
 const KEEP_SECS: i64 = 8 * 3600;
 const MAX_ITEMS: usize = 100;
 const MAX_CHARS: usize = 4000;
+/// Timer id and pacing for re-reading a clipboard that the source app still holds open (~1 s in total).
+const T_RETRY: usize = 0xC11B;
+const RETRY_MS: u32 = 40;
+const RETRY_MAX: u32 = 25;
 
 #[derive(Clone, Debug)]
 pub struct Entry {
@@ -24,6 +28,14 @@ pub struct Entry {
 static HISTORY: Mutex<Vec<Entry>> = Mutex::new(Vec::new());
 static ENABLED: AtomicBool = AtomicBool::new(true);
 static HWND_LISTENER: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+static RETRIES: AtomicU32 = AtomicU32::new(0);
+
+/// Outcome of one read attempt. `Busy` means another process holds the clipboard, so the read is worth repeating.
+enum Read {
+  Text(String),
+  Skip,
+  Busy,
+}
 
 fn now_secs() -> i64 {
   std::time::SystemTime::now()
@@ -69,67 +81,103 @@ fn opted_out(exclude: bool, can_include: Option<&[u8]>) -> bool {
   exclude || can_include.is_some_and(|b| b.len() < 4 || b[..4] == [0; 4])
 }
 
+/// Reads the text while the clipboard is open. `None` when there is no text or the content opted out of history.
+unsafe fn read_open() -> Option<String> {
+  unsafe {
+    let has = |name| {
+      let f = RegisterClipboardFormatW(name);
+      (f != 0 && IsClipboardFormatAvailable(f).is_ok()).then_some(f)
+    };
+    let can = has(w!("CanIncludeInClipboardHistory")).map(|f| {
+      let Ok(h) = GetClipboardData(f) else {
+        return Vec::new();
+      };
+      let g = windows::Win32::Foundation::HGLOBAL(h.0);
+      let p = GlobalLock(g) as *const u8;
+      if p.is_null() {
+        return Vec::new();
+      }
+      let v = std::slice::from_raw_parts(p, GlobalSize(g).min(4)).to_vec();
+      let _ = GlobalUnlock(g);
+      v
+    });
+    if opted_out(
+      has(w!("ExcludeClipboardContentFromMonitorProcessing")).is_some(),
+      can.as_deref(),
+    ) {
+      return None;
+    }
+    if IsClipboardFormatAvailable(CF_UNICODETEXT).is_err() {
+      return None;
+    }
+    let h = GetClipboardData(CF_UNICODETEXT).ok()?;
+    let p = GlobalLock(windows::Win32::Foundation::HGLOBAL(h.0)) as *const u16;
+    if p.is_null() {
+      return None;
+    }
+    let mut n = 0usize;
+    while *p.add(n) != 0 && n < 200_000 {
+      n += 1;
+    }
+    let s = String::from_utf16_lossy(std::slice::from_raw_parts(p, n));
+    let _ = GlobalUnlock(windows::Win32::Foundation::HGLOBAL(h.0));
+    Some(s)
+  }
+}
+
+unsafe fn try_read(hwnd: HWND) -> Read {
+  unsafe {
+    if OpenClipboard(Some(hwnd)).is_err() {
+      return Read::Busy;
+    }
+    let r = read_open();
+    let _ = CloseClipboard();
+    r.map_or(Read::Skip, Read::Text)
+  }
+}
+
 unsafe fn read_text(hwnd: HWND) -> Option<String> {
   unsafe {
     for _ in 0..6 {
-      if OpenClipboard(Some(hwnd)).is_ok() {
-        let r = (|| {
-          let has = |name| {
-            let f = RegisterClipboardFormatW(name);
-            (f != 0 && IsClipboardFormatAvailable(f).is_ok()).then_some(f)
-          };
-          let can = has(w!("CanIncludeInClipboardHistory")).map(|f| {
-            let Ok(h) = GetClipboardData(f) else {
-              return Vec::new();
-            };
-            let g = windows::Win32::Foundation::HGLOBAL(h.0);
-            let p = GlobalLock(g) as *const u8;
-            if p.is_null() {
-              return Vec::new();
-            }
-            let v = std::slice::from_raw_parts(p, GlobalSize(g).min(4)).to_vec();
-            let _ = GlobalUnlock(g);
-            v
-          });
-          if opted_out(
-            has(w!("ExcludeClipboardContentFromMonitorProcessing")).is_some(),
-            can.as_deref(),
-          ) {
-            return None;
-          }
-          if IsClipboardFormatAvailable(CF_UNICODETEXT).is_err() {
-            return None;
-          }
-          let h = GetClipboardData(CF_UNICODETEXT).ok()?;
-          let p = GlobalLock(windows::Win32::Foundation::HGLOBAL(h.0)) as *const u16;
-          if p.is_null() {
-            return None;
-          }
-          let mut n = 0usize;
-          while *p.add(n) != 0 && n < 200_000 {
-            n += 1;
-          }
-          let s = String::from_utf16_lossy(std::slice::from_raw_parts(p, n));
-          let _ = GlobalUnlock(windows::Win32::Foundation::HGLOBAL(h.0));
-          Some(s)
-        })();
-        let _ = CloseClipboard();
-        return r;
+      match try_read(hwnd) {
+        Read::Text(t) => return Some(t),
+        Read::Skip => return None,
+        Read::Busy => std::thread::sleep(std::time::Duration::from_millis(12)),
       }
-      std::thread::sleep(std::time::Duration::from_millis(12));
     }
     None
+  }
+}
+
+/// Records the current clipboard text. When the source app still holds the clipboard, retries on a timer instead of
+/// giving up, so slow sources (Office, browsers, remote sessions) are not missed.
+unsafe fn capture(hwnd: HWND) {
+  unsafe {
+    let _ = KillTimer(Some(hwnd), T_RETRY);
+    if !ENABLED.load(Ordering::Relaxed) {
+      return;
+    }
+    match try_read(hwnd) {
+      Read::Text(t) => push(&mut HISTORY.lock().unwrap(), &t, now_secs()),
+      Read::Skip => {}
+      Read::Busy => {
+        if RETRIES.fetch_add(1, Ordering::Relaxed) < RETRY_MAX {
+          SetTimer(Some(hwnd), T_RETRY, RETRY_MS, None);
+        }
+      }
+    }
   }
 }
 
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
   unsafe {
     if msg == WM_CLIPBOARDUPDATE {
-      if ENABLED.load(Ordering::Relaxed)
-        && let Some(t) = read_text(hwnd)
-      {
-        push(&mut HISTORY.lock().unwrap(), &t, now_secs());
-      }
+      RETRIES.store(0, Ordering::Relaxed);
+      capture(hwnd);
+      return LRESULT(0);
+    }
+    if msg == WM_TIMER && wp.0 == T_RETRY {
+      capture(hwnd);
       return LRESULT(0);
     }
     DefWindowProcW(hwnd, msg, wp, lp)

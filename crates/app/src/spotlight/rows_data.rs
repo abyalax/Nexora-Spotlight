@@ -110,11 +110,13 @@ impl Spot {
           let fresh = |h: &&Hit| {
             seen.insert(h.path.to_lowercase()) && app_shortcut_stem(&h.path).is_none_or(|s| !app_names.contains(&s))
           };
+          // The backend puts at most one folder first; it gets its own slot so it never costs a file row.
+          let lead = usize::from(self.files.first().is_some_and(|h| h.is_dir));
           let shown: Vec<Hit> = self
             .files
             .iter()
             .filter(fresh)
-            .take(if f.is_some() { 8 } else { 3 })
+            .take(lead + if f.is_some() { 8 } else { 3 })
             .cloned()
             .collect();
           for h in shown.iter() {
